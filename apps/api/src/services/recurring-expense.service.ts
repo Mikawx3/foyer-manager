@@ -161,12 +161,23 @@ export class RecurringExpenseService {
     return toRecurringExpenseDto(updated, generatedExpenseCount);
   }
 
-  async delete(householdId: string, recurringId: string): Promise<RecurringExpense> {
+  /**
+   * Deletes the recurring rule so no new expenses are generated. Expenses it already
+   * generated are kept (detached from the rule) unless `deleteExpenses` is true.
+   */
+  async delete(
+    householdId: string,
+    recurringId: string,
+    { deleteExpenses = false }: { deleteExpenses?: boolean } = {},
+  ): Promise<RecurringExpense> {
     await this.assertHouseholdExists(householdId);
     const existing = await this.getRecurringInHousehold(recurringId, householdId);
     const generatedExpenseCount = await this.expenseRepo.countByRecurringExpenseId(recurringId);
     const dto = toRecurringExpenseDto(existing, generatedExpenseCount);
-    await this.expenseRepo.deleteByRecurringExpenseId(recurringId);
+    if (deleteExpenses) {
+      await this.expenseRepo.deleteByRecurringExpenseId(recurringId);
+    }
+    // Expense.recurringExpenseId is `onDelete: SetNull`, so kept expenses survive the rule.
     await this.recurring.deleteById(recurringId);
     return dto;
   }

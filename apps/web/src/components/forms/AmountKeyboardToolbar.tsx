@@ -9,6 +9,7 @@ interface AmountKeyboardToolbarProps {
   previewLabel?: string | null;
   onAdd: () => void;
   onSubtract: () => void;
+  onMultiply: () => void;
   onSplit: () => void;
   onConfirm: () => void;
 }
@@ -23,6 +24,7 @@ export function AmountKeyboardToolbar({
   previewLabel,
   onAdd,
   onSubtract,
+  onMultiply,
   onSplit,
   onConfirm,
 }: AmountKeyboardToolbarProps) {
@@ -64,6 +66,15 @@ export function AmountKeyboardToolbar({
             onClick={onSubtract}
           >
             −
+          </button>
+          <button
+            type="button"
+            className="inline-flex h-11 min-w-11 items-center justify-center rounded-lg text-lg font-semibold text-stone-700 transition hover:bg-stone-100 active:bg-stone-200"
+            aria-label={t("amountToolbarMultiply")}
+            onPointerDown={preventInputBlur}
+            onClick={onMultiply}
+          >
+            ×
           </button>
           <button
             type="button"

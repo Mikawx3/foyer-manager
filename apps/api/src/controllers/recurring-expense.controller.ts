@@ -7,6 +7,7 @@ import {
 } from "../services/recurring-expense.service.js";
 import {
   createRecurringExpenseSchema,
+  deleteRecurringExpenseQuerySchema,
   recurringExpenseHouseholdParamSchema,
   recurringExpenseParamsSchema,
   updateRecurringExpenseSchema,
@@ -41,7 +42,8 @@ export class RecurringExpenseController {
   remove = async (c: Context) => {
     const { id, recurringId } = parseOrThrow(recurringExpenseParamsSchema, c.req.param());
     assertHouseholdAccess(c, id);
-    const item = await this.service.delete(id, recurringId);
+    const { deleteExpenses } = parseOrThrow(deleteRecurringExpenseQuerySchema, c.req.query());
+    const item = await this.service.delete(id, recurringId, { deleteExpenses });
     return c.json(item, 200);
   };
 

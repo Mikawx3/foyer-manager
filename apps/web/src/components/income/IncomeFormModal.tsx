@@ -2,8 +2,9 @@ import type { IncomeTemplate, ResolvedIncome, Tenant } from "@foyer/types";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
+import { CalculableAmountInput } from "../forms/CalculableAmountInput.tsx";
 import { FormField } from "../forms/FormField.tsx";
 import { Modal } from "../ui/Modal.tsx";
 import { ConfirmModal } from "../ui/ConfirmModal.tsx";
@@ -47,6 +48,14 @@ interface IncomeFormModalProps {
   editingResolved?: ResolvedIncome | null;
   editingTemplate?: IncomeTemplate | null;
   initialTenantId?: string;
+  /** Incomes resolved for `month`, used to avoid re-using a label a member already has. */
+  existingIncomes?: ResolvedIncome[];
+  /** Recurring incomes (active or paused), same purpose as `existingIncomes`. */
+  templates?: IncomeTemplate[];
+}
+
+function normalizeLabel(label: string): string {
+  return label.trim().toLocaleLowerCase();
 }
 
 export function IncomeFormModal({
@@ -59,6 +68,8 @@ export function IncomeFormModal({
   editingResolved = null,
   editingTemplate = null,
   initialTenantId,
+  existingIncomes = [],
+  templates = [],
 }: IncomeFormModalProps) {
   const { t } = useTranslation("income");
   const { t: tCommon } = useTranslation("common");
@@ -72,6 +83,24 @@ export function IncomeFormModal({
   const [customLabel, setCustomLabel] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [recurring, setRecurring] = useState(formMode === "create-recurring");
+  const [labelError, setLabelError] = useState<string | null>(null);
+
+  /**
+   * Labels a member already uses (this month or as a recurring income). A member can have
+   * several incomes, summed in the stats, but each needs its own label: the API keeps one
+   * income per member, month and label, and a month entry with a recurring income's label
+   * replaces that recurring income instead of adding to it.
+   */
+  const usedLabelsFor = useCallback(
+    (tenantId: string): Set<string> =>
+      new Set(
+        [
+          ...existingIncomes.filter((income) => income.tenantId === tenantId),
+          ...templates.filter((template) => template.tenantId === tenantId),
+        ].map((income) => normalizeLabel(income.label)),
+      ),
+    [existingIncomes, templates],
+  );
 
   const createSchema = useMemo(() => createIncomeSchema(tValidation), [tValidation]);
   const createTemplateSchema = useMemo(
@@ -136,11 +165,36 @@ export function IncomeFormModal({
     }
   };
 
+  /** Selects the first label preset the member does not use yet ("other" when all are taken). */
+  const selectFreeLabel = (tenantId: string): string => {
+    const used = usedLabelsFor(tenantId);
+    const preset = LABEL_PRESETS.find(
+      (key) => key !== "other" && !used.has(normalizeLabel(t(`labels.${key}`))),
+    );
+    const nextPreset = preset ?? "other";
+    const label = preset ? t(`labels.${preset}`) : "";
+    setLabelPreset(nextPreset);
+    setCustomLabel("");
+    setLabelError(null);
+    createForm.setValue("label", label);
+    createTemplateForm.setValue("label", label);
+    return label;
+  };
+
+  const labelTakenMessage = (tenantId: string, label: string): string | null => {
+    if (!usedLabelsFor(tenantId).has(normalizeLabel(label))) {
+      return null;
+    }
+    const name = tenants.find((tenant) => tenant.id === tenantId)?.name ?? "";
+    return tValidation("incomeLabelTaken", { name, label });
+  };
+
   useEffect(() => {
     if (!open) {
       return;
     }
     setRecurring(formMode === "create-recurring");
+    setLabelError(null);
 
     if (formMode === "edit-template" && editingTemplate) {
       applyLabelPreset(editingTemplate.label);
@@ -162,23 +216,25 @@ export function IncomeFormModal({
       return;
     }
 
-    setLabelPreset("salary");
-    setCustomLabel("");
+    const tenantId = initialTenantId ?? tenants[0]?.id ?? "";
     createForm.reset({
-      tenantId: initialTenantId ?? tenants[0]?.id ?? "",
-      amount: 0,
+      tenantId,
+      amount: Number.NaN,
       label: t("labels.salary"),
       month,
       note: "",
       householdId,
     });
     createTemplateForm.reset({
-      tenantId: initialTenantId ?? tenants[0]?.id ?? "",
-      amount: 0,
+      tenantId,
+      amount: Number.NaN,
       label: t("labels.salary"),
       note: "",
       householdId,
     });
+    selectFreeLabel(tenantId);
+    // selectFreeLabel is left out of the deps: it only reads values listed below, and adding it
+    // would reset the form on every render.
   }, [
     open,
     formMode,
@@ -283,7 +339,12 @@ export function IncomeFormModal({
   const handleCreate = createForm.handleSubmit((data) => {
     const label = resolveLabel(labelPreset, customLabel);
     if (!label) {
-      createForm.setError("label", { message: tValidation("labelRequired") });
+      setLabelError(tValidation("labelRequired"));
+      return;
+    }
+    const taken = labelTakenMessage(data.tenantId, label);
+    if (taken) {
+      setLabelError(taken);
       return;
     }
     if (recurring) {
@@ -296,7 +357,12 @@ export function IncomeFormModal({
   const handleCreateTemplate = createTemplateForm.handleSubmit((data) => {
     const label = resolveLabel(labelPreset, customLabel);
     if (!label) {
-      createTemplateForm.setError("label", { message: tValidation("labelRequired") });
+      setLabelError(tValidation("labelRequired"));
+      return;
+    }
+    const taken = labelTakenMessage(data.tenantId, label);
+    if (taken) {
+      setLabelError(taken);
       return;
     }
     createTemplateMutation.mutate({ ...data, label });
@@ -366,6 +432,7 @@ export function IncomeFormModal({
         onChange={(event) => {
           const preset = event.target.value;
           setLabelPreset(preset);
+          setLabelError(null);
           const label = resolveLabel(preset, customLabel);
           createForm.setValue("label", label);
           createTemplateForm.setValue("label", label);
@@ -388,6 +455,7 @@ export function IncomeFormModal({
           value={customLabel}
           onChange={(event) => {
             setCustomLabel(event.target.value);
+            setLabelError(null);
             const label = resolveLabel("other", event.target.value);
             createForm.setValue("label", label);
             createTemplateForm.setValue("label", label);
@@ -396,6 +464,7 @@ export function IncomeFormModal({
           }}
         />
       )}
+      {labelError && <p className={inlineError}>{labelError}</p>}
     </div>
   );
 
@@ -412,12 +481,18 @@ export function IncomeFormModal({
               label={t("amount")}
               error={editTemplateForm.formState.errors.amount?.message}
             >
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                className={amountInputClass}
-                {...editTemplateForm.register("amount", { valueAsNumber: true })}
+              <Controller
+                control={editTemplateForm.control}
+                name="amount"
+                render={({ field }) => (
+                  <CalculableAmountInput
+                    value={field.value ?? Number.NaN}
+                    onChange={field.onChange}
+                    onBlur={field.onBlur}
+                    className={amountInputClass}
+                    aria-invalid={editTemplateForm.formState.errors.amount !== undefined}
+                  />
+                )}
               />
             </FormField>
             <FormField label={t("note")} error={editTemplateForm.formState.errors.note?.message}>
@@ -453,12 +528,18 @@ export function IncomeFormModal({
             )}
             {labelFields}
             <FormField label={t("amount")} error={editForm.formState.errors.amount?.message}>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                className={amountInputClass}
-                {...editForm.register("amount", { valueAsNumber: true })}
+              <Controller
+                control={editForm.control}
+                name="amount"
+                render={({ field }) => (
+                  <CalculableAmountInput
+                    value={field.value ?? Number.NaN}
+                    onChange={field.onChange}
+                    onBlur={field.onBlur}
+                    className={amountInputClass}
+                    aria-invalid={editForm.formState.errors.amount !== undefined}
+                  />
+                )}
               />
             </FormField>
             <FormField label={t("note")} error={editForm.formState.errors.note?.message}>
@@ -496,7 +577,10 @@ export function IncomeFormModal({
               >
                 <select
                   className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm"
-                  {...createTemplateForm.register("tenantId")}
+                  {...createTemplateForm.register("tenantId", {
+                    onChange: (event: { target: { value: string } }) =>
+                      selectFreeLabel(event.target.value),
+                  })}
                 >
                   {tenants.map((tenant) => (
                     <option key={tenant.id} value={tenant.id}>
@@ -511,12 +595,18 @@ export function IncomeFormModal({
               label={t("amount")}
               error={createTemplateForm.formState.errors.amount?.message}
             >
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                className={amountInputClass}
-                {...createTemplateForm.register("amount", { valueAsNumber: true })}
+              <Controller
+                control={createTemplateForm.control}
+                name="amount"
+                render={({ field }) => (
+                  <CalculableAmountInput
+                    value={field.value ?? Number.NaN}
+                    onChange={field.onChange}
+                    onBlur={field.onBlur}
+                    className={amountInputClass}
+                    aria-invalid={createTemplateForm.formState.errors.amount !== undefined}
+                  />
+                )}
               />
             </FormField>
             <FormField label={t("note")} error={createTemplateForm.formState.errors.note?.message}>
@@ -561,7 +651,10 @@ export function IncomeFormModal({
               <FormField label={t("member")} error={createForm.formState.errors.tenantId?.message}>
                 <select
                   className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm"
-                  {...createForm.register("tenantId")}
+                  {...createForm.register("tenantId", {
+                    onChange: (event: { target: { value: string } }) =>
+                      selectFreeLabel(event.target.value),
+                  })}
                 >
                   {tenants.map((tenant) => (
                     <option key={tenant.id} value={tenant.id}>
@@ -573,12 +666,18 @@ export function IncomeFormModal({
             )}
             {labelFields}
             <FormField label={t("amount")} error={createForm.formState.errors.amount?.message}>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                className={amountInputClass}
-                {...createForm.register("amount", { valueAsNumber: true })}
+              <Controller
+                control={createForm.control}
+                name="amount"
+                render={({ field }) => (
+                  <CalculableAmountInput
+                    value={field.value ?? Number.NaN}
+                    onChange={field.onChange}
+                    onBlur={field.onBlur}
+                    className={amountInputClass}
+                    aria-invalid={createForm.formState.errors.amount !== undefined}
+                  />
+                )}
               />
             </FormField>
             <FormField label={t("note")} error={createForm.formState.errors.note?.message}>

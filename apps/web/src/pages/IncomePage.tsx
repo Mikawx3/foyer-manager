@@ -334,6 +334,8 @@ export function IncomePage() {
         editingResolved={editingResolved}
         editingTemplate={editingTemplate}
         initialTenantId={formTenantId}
+        existingIncomes={incomesQuery.data ?? []}
+        templates={templatesQuery.data ?? []}
       />
 
       <ConfirmModal

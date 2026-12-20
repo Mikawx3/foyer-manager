@@ -1,5 +1,5 @@
 import { Loader2, X } from "lucide-react";
-import { useEffect, useId, useRef } from "react";
+import { type ReactNode, useEffect, useId, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useSwipeToClose } from "../../hooks/useSwipeToClose.ts";
 import { bottomSheetPanel, btnSecondary, iconBtn } from "../../lib/ui-classes.ts";
@@ -11,6 +11,8 @@ interface ConfirmModalProps {
   isOpen: boolean;
   title: string;
   message: string;
+  /** Extra content rendered under the message (e.g. an option checkbox). */
+  children?: ReactNode;
   confirmLabel?: string;
   cancelLabel?: string;
   variant?: "danger" | "warning";
@@ -30,6 +32,7 @@ export function ConfirmModal({
   isOpen,
   title,
   message,
+  children,
   confirmLabel,
   cancelLabel,
   variant = "danger",
@@ -129,6 +132,7 @@ export function ConfirmModal({
           <p id={messageId} className="mt-1 text-base text-stone-600 md:text-sm">
             {message}
           </p>
+          {children}
           <div className="mt-6 flex flex-col-reverse gap-3 md:flex-row md:flex-wrap md:justify-end">
             <button
               ref={cancelButtonRef}

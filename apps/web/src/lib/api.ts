@@ -526,9 +526,11 @@ export async function updateRecurringExpense(
 export async function deleteRecurringExpense(
   householdId: string,
   recurringId: string,
+  { deleteExpenses = false }: { deleteExpenses?: boolean } = {},
 ): Promise<RecurringExpense> {
   const { data } = await api.delete<RecurringExpense>(
     `/households/${householdId}/recurring-expenses/${recurringId}`,
+    { params: deleteExpenses ? { deleteExpenses: "true" } : undefined },
   );
   return data;
 }

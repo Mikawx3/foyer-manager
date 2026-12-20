@@ -11,9 +11,18 @@ export function formatAmountForInput(value: number): string {
   return String(roundMoney(value));
 }
 
-/** Normalize user input: strip spaces and accept comma as decimal separator. */
+/**
+ * Normalize user input: strip spaces, accept comma as decimal separator and
+ * the ×/x/÷/− glyphs people type for multiply, divide and minus.
+ */
 export function normalizeAmountInput(input: string): string {
-  return input.trim().replace(/\s+/g, "").replace(/,/g, ".");
+  return input
+    .trim()
+    .replace(/\s+/g, "")
+    .replace(/,/g, ".")
+    .replace(/[×xX]/g, "*")
+    .replace(/÷/g, "/")
+    .replace(/−/g, "-");
 }
 
 /** True when the input contains arithmetic operators (not just a plain number). */

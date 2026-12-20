@@ -60,6 +60,16 @@ export function RecurringExpensesSection({
     title: string;
     generatedExpenseCount: number;
   } | null>(null);
+  const [alsoDeleteExpenses, setAlsoDeleteExpenses] = useState(false);
+
+  const openDeleteConfirm = (item: RecurringExpense) => {
+    setAlsoDeleteExpenses(false);
+    setPendingDelete({
+      id: item.id,
+      title: item.title,
+      generatedExpenseCount: item.generatedExpenseCount,
+    });
+  };
 
   const categoryById = new Map(categories.map((category) => [category.id, category]));
 
@@ -115,7 +125,8 @@ export function RecurringExpensesSection({
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => deleteRecurringExpense(householdId, id),
+    mutationFn: ({ id, deleteExpenses }: { id: string; deleteExpenses: boolean }) =>
+      deleteRecurringExpense(householdId, id, { deleteExpenses }),
     ...mutationToastHandlers({
       successMessage: tToast("recurringDeleted"),
       onSuccess: () => {
@@ -229,13 +240,7 @@ export function RecurringExpensesSection({
                         type="button"
                         className={`${iconBtn} hover:text-negative active:text-negative`}
                         aria-label={tCommon("deleteItem", { name: item.title })}
-                        onClick={() =>
-                          setPendingDelete({
-                            id: item.id,
-                            title: item.title,
-                            generatedExpenseCount: item.generatedExpenseCount,
-                          })
-                        }
+                        onClick={() => openDeleteConfirm(item)}
                       >
                         <Trash2 className="h-4 w-4" strokeWidth={2} />
                       </button>
@@ -342,13 +347,7 @@ export function RecurringExpensesSection({
                           type="button"
                           className="rounded p-1 text-stone-400 transition hover:bg-stone-100 hover:text-negative"
                           aria-label={tCommon("deleteItem", { name: item.title })}
-                          onClick={() =>
-                            setPendingDelete({
-                              id: item.id,
-                              title: item.title,
-                              generatedExpenseCount: item.generatedExpenseCount,
-                            })
-                          }
+                          onClick={() => openDeleteConfirm(item)}
                         >
                           <Trash2 className="h-4 w-4" strokeWidth={2} />
                         </button>
@@ -402,12 +401,31 @@ export function RecurringExpensesSection({
         }
         onConfirm={() => {
           if (pendingDelete) {
-            deleteMutation.mutate(pendingDelete.id);
+            deleteMutation.mutate({
+              id: pendingDelete.id,
+              deleteExpenses:
+                pendingDelete.generatedExpenseCount > 0 && alsoDeleteExpenses,
+            });
           }
         }}
         onCancel={() => setPendingDelete(null)}
         isLoading={deleteMutation.isPending}
-      />
+      >
+        {pendingDelete && pendingDelete.generatedExpenseCount > 0 && (
+          <label className="mt-4 flex cursor-pointer items-start gap-3 text-base text-stone-700 md:text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4 shrink-0 rounded border-stone-300 accent-red-600"
+              checked={alsoDeleteExpenses}
+              disabled={deleteMutation.isPending}
+              onChange={(event) => setAlsoDeleteExpenses(event.target.checked)}
+            />
+            <span>
+              {t("deleteRecurringAlsoExpenses", { count: pendingDelete.generatedExpenseCount })}
+            </span>
+          </label>
+        )}
+      </ConfirmModal>
     </div>
   );
 }

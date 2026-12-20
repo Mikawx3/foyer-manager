@@ -46,3 +46,11 @@ describe("formatAmountForInput", () => {
     expect(formatAmountForInput(Number.NaN)).toBe("");
   });
 });
+
+describe("evaluateAmountExpression with typed operator glyphs", () => {
+  it("accepts ×, x and ÷ as operators", () => {
+    expect(evaluateAmountExpression("3×400")).toBe(1200);
+    expect(evaluateAmountExpression("2x 50 + 10")).toBe(110);
+    expect(evaluateAmountExpression("900÷3")).toBe(300);
+  });
+});

@@ -351,7 +351,7 @@ describe("RecurringExpenseService", () => {
     );
   });
 
-  it("delete removes linked expenses before deleting recurring row", async () => {
+  it("delete with deleteExpenses removes linked expenses before deleting recurring row", async () => {
     const households = buildHouseholds();
     const existing = buildRecurringRecord();
     const deleteByRecurringExpenseId = vi.fn().mockResolvedValue(undefined);
@@ -390,7 +390,7 @@ describe("RecurringExpenseService", () => {
       expenseRepo,
     );
 
-    const result = await service.delete(householdId, recurringId);
+    const result = await service.delete(householdId, recurringId, { deleteExpenses: true });
 
     expect(deleteByRecurringExpenseId).toHaveBeenCalledWith(recurringId);
     expect(deleteById).toHaveBeenCalledWith(recurringId);
@@ -572,5 +572,62 @@ describe("RecurringExpenseService", () => {
     expect(balanceFor(tenantId)).toBe(0);
     expect(balanceFor(tenantB)).toBe(0);
     expect(currentRecord.nextDueDate).toEqual(new Date("2026-06-01T00:00:00.000Z"));
+  });
+
+  describe("delete", () => {
+    function setup() {
+      const deleteByRecurringExpenseId = vi.fn().mockResolvedValue(undefined);
+      const deleteById = vi.fn().mockResolvedValue(undefined);
+      const expenseRepo: ExpenseRepository = {
+        findById: vi.fn(),
+        findAllByHousehold: vi.fn(),
+        countByWhere: vi.fn(),
+        findPageByWhere: vi.fn(),
+        findAllByHouseholdWithSplits: vi.fn(),
+        create: vi.fn(),
+        updateSplitMode: vi.fn(),
+        updateById: vi.fn(),
+        deleteById: vi.fn(),
+        countByRecurringExpenseId: vi.fn().mockResolvedValue(3),
+        countByRecurringExpenseIds: vi.fn(),
+        deleteByRecurringExpenseId,
+      };
+      const service = new RecurringExpenseService(
+        {
+          findAllByHousehold: vi.fn(),
+          findDueByHousehold: vi.fn(),
+          findById: vi.fn().mockResolvedValue(buildRecurringRecord()),
+          create: vi.fn(),
+          update: vi.fn(),
+          updateNextDueDate: vi.fn(),
+          deleteById,
+        },
+        buildHouseholds(),
+        { findById: vi.fn(), findAllByHousehold: vi.fn(), create: vi.fn(), deleteById: vi.fn() },
+        { findById: vi.fn(), findAllByHousehold: vi.fn(), create: vi.fn(), deleteById: vi.fn() } as CategoryRepository,
+        { listByHousehold: vi.fn(), create: vi.fn() } as unknown as ExpenseService,
+        expenseRepo,
+      );
+      return { service, deleteById, deleteByRecurringExpenseId };
+    }
+
+    it("keeps already generated expenses by default", async () => {
+      const { service, deleteById, deleteByRecurringExpenseId } = setup();
+
+      const result = await service.delete(householdId, recurringId);
+
+      expect(deleteById).toHaveBeenCalledWith(recurringId);
+      expect(deleteByRecurringExpenseId).not.toHaveBeenCalled();
+      expect(result.generatedExpenseCount).toBe(3);
+    });
+
+    it("also deletes generated expenses when asked", async () => {
+      const { service, deleteById, deleteByRecurringExpenseId } = setup();
+
+      await service.delete(householdId, recurringId, { deleteExpenses: true });
+
+      expect(deleteByRecurringExpenseId).toHaveBeenCalledWith(recurringId);
+      expect(deleteById).toHaveBeenCalledWith(recurringId);
+    });
   });
 });

@@ -16,6 +16,13 @@ export const recurringExpenseParamsSchema = z.object({
   recurringId: z.string().cuid(),
 });
 
+export const deleteRecurringExpenseQuerySchema = z.object({
+  deleteExpenses: z
+    .enum(["true", "false"])
+    .optional()
+    .transform((value) => value === "true"),
+});
+
 export const createRecurringExpenseSchema = z
   .object({
     title: z.string().trim().min(1).max(500),

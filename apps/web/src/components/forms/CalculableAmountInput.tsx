@@ -254,6 +254,7 @@ export const CalculableAmountInput = forwardRef<
         previewLabel={toolbarPreviewLabel}
         onAdd={() => insertOperator("+")}
         onSubtract={() => insertOperator("-")}
+        onMultiply={() => insertOperator("×")}
         onSplit={() => insertOperator("/")}
         onConfirm={handleConfirm}
       />
