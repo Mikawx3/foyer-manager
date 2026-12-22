@@ -1,4 +1,5 @@
 import type { Tenant } from "@foyer/types";
+import type { Tenant as PrismaTenant } from "@prisma/client";
 import { ForbiddenError, NotFoundError } from "../errors/app.errors.js";
 import { claimTenantForUser } from "./tenant-claim.js";
 import { generateMemberEmail } from "../lib/member-email.js";
@@ -11,6 +12,7 @@ import {
   tenantRepository,
   type TenantRepository,
 } from "../repositories/tenant.repository.js";
+import { accessService, type AccessService } from "./access.service.js";
 import { expenseService, type ExpenseService } from "./expense.service.js";
 import type {
   CreateNestedTenantInput,
@@ -50,6 +52,7 @@ export class TenantService {
     private readonly repository: TenantRepository = tenantRepository,
     private readonly households: HouseholdRepository = householdRepository,
     private readonly expenses: ExpenseService = expenseService,
+    private readonly access: Pick<AccessService, "revokeWithMember"> = accessService,
   ) {}
 
   async listByHousehold(
@@ -114,7 +117,7 @@ export class TenantService {
       if (!tenant.active) {
         throw new NotFoundError("Tenant not found");
       }
-      return this.archiveFromHousehold(householdId, tenantId, tenant.name);
+      return this.archiveFromHousehold(householdId, tenant);
     }
 
     if (input.active === true) {
@@ -195,6 +198,7 @@ export class TenantService {
       );
     }
 
+    await this.access.revokeWithMember(householdId, tenant.userId);
     const removed = toTenantDto(await this.repository.deleteById(tenantId));
 
     const activeCount = await this.repository.countActiveByHousehold(householdId);
@@ -218,18 +222,19 @@ export class TenantService {
 
   private async archiveFromHousehold(
     householdId: string,
-    tenantId: string,
-    tenantName: string,
+    tenant: Pick<PrismaTenant, "id" | "name" | "userId">,
   ): Promise<UpdateTenantResult> {
-    const preview = await this.getRemovalPreview(householdId, tenantId);
+    const preview = await this.getRemovalPreview(householdId, tenant.id);
 
     if (Math.abs(preview.balance) > 0.005) {
       throw new ForbiddenError(
-        `${tenantName} has an outstanding balance of ${formatCurrency(preview.balance)}. Settle up before removing.`,
+        `${tenant.name} has an outstanding balance of ${formatCurrency(preview.balance)}. Settle up before removing.`,
       );
     }
 
-    const updated = toTenantDto(await this.repository.softDeleteById(tenantId));
+    // Access first: if the next step fails, the person is out rather than still in.
+    await this.access.revokeWithMember(householdId, tenant.userId);
+    const updated = toTenantDto(await this.repository.softDeleteById(tenant.id));
 
     const activeCount = await this.repository.countActiveByHousehold(householdId);
     let switchedToSolo = false;

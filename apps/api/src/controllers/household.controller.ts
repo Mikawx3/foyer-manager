@@ -1,15 +1,28 @@
 import type { Context } from "hono";
 import { ForbiddenError } from "../errors/app.errors.js";
 import { assertGuestMayCreateHousehold } from "../lib/guest-household.js";
-import { assertHouseholdAccess, assertHouseholdAdmin, currentUserId } from "../lib/household-access.js";
+import {
+  assertHouseholdAccess,
+  assertHouseholdAdmin,
+  assertHouseholdMember,
+  currentUserId,
+} from "../lib/household-access.js";
 import { isLocalDeployment } from "../lib/deployment.js";
 import { getAuth } from "../middleware/auth.middleware.js";
+import { withoutEmail } from "../lib/mappers.js";
 import { parseOrThrow } from "../lib/validation.js";
+import { accessService, type AccessService } from "../services/access.service.js";
 import { expenseService } from "../services/expense.service.js";
 import { householdService, type HouseholdService } from "../services/household.service.js";
 import { inviteService, type InviteService } from "../services/invite.service.js";
 import { tenantService, type TenantService } from "../services/tenant.service.js";
-import { upgradeGuestSchema } from "../validators/invite.validator.js";
+import { clientIp } from "../lib/client-ip.js";
+import { enforceRateLimit, RATE_LIMITS } from "../lib/rate-limit.js";
+import {
+  householdAccessParamsSchema,
+  householdInviteParamsSchema,
+  upgradeGuestSchema,
+} from "../validators/invite.validator.js";
 import { balancesQuerySchema } from "../validators/household-balances.validator.js";
 import {
   createHouseholdSchema,
@@ -28,6 +41,7 @@ export class HouseholdController {
     private readonly service: HouseholdService = householdService,
     private readonly tenants: TenantService = tenantService,
     private readonly invites: InviteService = inviteService,
+    private readonly access: AccessService = accessService,
   ) {}
 
   list = async (c: Context) => {
@@ -64,7 +78,7 @@ export class HouseholdController {
 
   update = async (c: Context) => {
     const { id } = parseOrThrow(householdIdParamSchema, c.req.param());
-    assertHouseholdAccess(c, id);
+    assertHouseholdMember(c, id);
     const body = parseOrThrow(updateHouseholdSchema, await c.req.json());
     const household = await this.service.update(id, body);
     return c.json(household, 200);
@@ -85,6 +99,7 @@ export class HouseholdController {
     }
     assertHouseholdAccess(c, id);
     const body = parseOrThrow(upgradeGuestSchema, await c.req.json());
+    await enforceRateLimit(RATE_LIMITS.signupIp, clientIp(c));
     const result = await this.invites.upgradeGuest(auth.userId, id, body);
     return c.json(result, 200);
   };
@@ -99,14 +114,34 @@ export class HouseholdController {
 
   listAccess = async (c: Context) => {
     const { id } = parseOrThrow(householdIdParamSchema, c.req.param());
-    assertHouseholdAccess(c, id);
-    const access = await this.invites.listAccess(id);
+    const role = assertHouseholdAccess(c, id);
+    const access = await this.invites.listAccess(id, role);
     return c.json(access, 200);
+  };
+
+  removeAccess = async (c: Context) => {
+    const { id, userId } = parseOrThrow(householdAccessParamsSchema, c.req.param());
+    assertHouseholdAdmin(c, id);
+    await this.access.revoke(id, userId);
+    return c.body(null, 204);
+  };
+
+  listInvites = async (c: Context) => {
+    const { id } = parseOrThrow(householdIdParamSchema, c.req.param());
+    assertHouseholdAdmin(c, id);
+    return c.json(await this.invites.listOpen(id), 200);
+  };
+
+  cancelInvite = async (c: Context) => {
+    const { id, inviteId } = parseOrThrow(householdInviteParamsSchema, c.req.param());
+    assertHouseholdAdmin(c, id);
+    await this.invites.cancel(id, inviteId);
+    return c.body(null, 204);
   };
 
   getDeletionPreview = async (c: Context) => {
     const { id } = parseOrThrow(householdIdParamSchema, c.req.param());
-    assertHouseholdAccess(c, id);
+    assertHouseholdAdmin(c, id);
     const preview = await this.service.getDeletionPreview(id);
     return c.json(preview, 200);
   };
@@ -129,14 +164,14 @@ export class HouseholdController {
 
   listTenants = async (c: Context) => {
     const { id } = parseOrThrow(householdIdParamSchema, c.req.param());
-    assertHouseholdAccess(c, id);
+    const role = assertHouseholdAccess(c, id);
     const query = parseOrThrow(householdListTenantsQuerySchema, c.req.query());
     const tenants = await this.tenants.listByHousehold(
       id,
       { includeArchived: query.includeArchived },
       currentUserId(c),
     );
-    return c.json(tenants, 200);
+    return c.json(role === "guest" ? tenants.map(withoutEmail) : tenants, 200);
   };
 
   claimTenant = async (c: Context) => {

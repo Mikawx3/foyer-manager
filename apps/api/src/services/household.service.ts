@@ -27,6 +27,7 @@ import {
   type TenantRepository,
 } from "../repositories/tenant.repository.js";
 import { userRepository, type UserRepository } from "../repositories/user.repository.js";
+import { bankService, type BankService } from "./bank.service.js";
 import { expenseService, type ExpenseService } from "./expense.service.js";
 import type {
   CreateHouseholdInput,
@@ -57,6 +58,7 @@ export class HouseholdService {
     private readonly expenseBalances: ExpenseService = expenseService,
     private readonly members: HouseholdMemberRepository = householdMemberRepository,
     private readonly users: UserRepository = userRepository,
+    private readonly bank: Pick<BankService, "closeConnections"> = bankService,
   ) {}
 
   async list(): Promise<Household[]> {
@@ -175,6 +177,8 @@ export class HouseholdService {
     const guestIds = memberships
       .filter((membership) => membership.user.isGuest)
       .map((membership) => membership.userId);
+    // The bank access lives at the provider: deleting our rows alone would leave it open.
+    await this.bank.closeConnections({ householdId: id });
     const household = await this.repository.deleteById(id);
     await this.users.deleteGuestsWithoutMembership(guestIds);
     await this.users.deleteExpiredGuests(new Date(Date.now() - GUEST_TTL_MS));

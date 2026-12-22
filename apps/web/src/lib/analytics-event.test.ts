@@ -41,6 +41,19 @@ describe("redactAnalyticsEvent", () => {
     ).toBe("https://app.example/households/new");
   });
 
+  it("never sends an invite token or a bank code", () => {
+    expect(
+      redactAnalyticsEvent({ type: "pageview", url: "https://app.example/invite/s3cretT0ken_-x" })
+        ?.url,
+    ).toBe("https://app.example/invite/[token]");
+    expect(
+      redactAnalyticsEvent({
+        type: "pageview",
+        url: "https://app.example/bank/callback#state=abc&code=def",
+      })?.url,
+    ).toBe("https://app.example/bank/callback");
+  });
+
   it("drops the event when the url cannot be parsed", () => {
     expect(
       redactAnalyticsEvent({

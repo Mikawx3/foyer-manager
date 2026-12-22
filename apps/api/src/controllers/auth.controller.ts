@@ -1,5 +1,7 @@
 import type { Context } from "hono";
-import { ValidationError } from "../errors/app.errors.js";
+import { ForbiddenError, ValidationError } from "../errors/app.errors.js";
+import { clientIp } from "../lib/client-ip.js";
+import { clearRateLimit, enforceRateLimit, RATE_LIMITS } from "../lib/rate-limit.js";
 import { parseOrThrow } from "../lib/validation.js";
 import { authService } from "../services/auth.service.js";
 import { getAuth } from "../middleware/auth.middleware.js";
@@ -20,7 +22,11 @@ export class AuthController {
 
   login = async (c: Context) => {
     const body = parseOrThrow(loginSchema, await c.req.json());
+    const pair = `${clientIp(c)}|${body.email}`;
+    await enforceRateLimit(RATE_LIMITS.loginPair, pair);
+    await enforceRateLimit(RATE_LIMITS.loginEmail, body.email);
     const result = await authService.login(body);
+    await clearRateLimit(RATE_LIMITS.loginPair, pair);
     return c.json(result, 200);
   };
 
@@ -59,6 +65,15 @@ export class AuthController {
     parseOrThrow(guestStartSchema, json);
     const result = await authService.startGuest();
     return c.json(result, 201);
+  };
+
+  signOutEverywhere = async (c: Context) => {
+    const auth = getAuth(c);
+    if (auth.isGuest) {
+      throw new ForbiddenError("A guest visit has no other way back in");
+    }
+    await authService.signOutEverywhere(auth.userId);
+    return c.body(null, 204);
   };
 
   me = async (c: Context) => {

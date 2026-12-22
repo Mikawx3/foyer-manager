@@ -35,6 +35,8 @@ import { btnPrimary, card, iconBtn, inlineError, pageSubtitle, pageTitle } from 
 type PendingTenantDelete = {
   id: string;
   name: string;
+  claimed: boolean;
+  isCurrentUser: boolean;
   preview: TenantRemovalPreview;
 };
 
@@ -144,15 +146,23 @@ export function TenantsPage() {
         setSoloBanner(true);
       }
       invalidateMemberQueries(queryClient, householdId);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.householdAccess(householdId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.householdInvites(householdId) });
     },
     onError: showMutationError,
   });
 
-  const handleDeleteClick = async (tenant: { id: string; name: string }) => {
+  const handleDeleteClick = async (tenant: Tenant) => {
     setPreviewLoadingId(tenant.id);
     try {
       const preview = await getTenantRemovalPreview(householdId, tenant.id);
-      setPendingDelete({ id: tenant.id, name: tenant.name, preview });
+      setPendingDelete({
+        id: tenant.id,
+        name: tenant.name,
+        claimed: tenant.claimed,
+        isCurrentUser: tenant.isCurrentUser,
+        preview,
+      });
     } catch (error) {
       showMutationError(error);
     } finally {
@@ -367,6 +377,13 @@ export function TenantsPage() {
         householdId={householdId}
         memberName={pendingDelete?.name ?? ""}
         preview={pendingDelete?.preview ?? null}
+        accessNote={
+          isCloudMode && pendingDelete && !pendingDelete.isCurrentUser
+            ? pendingDelete.claimed
+              ? t("removalEndsAccess", { name: pendingDelete.name })
+              : t("removalKeepsGuestAccess", { name: pendingDelete.name })
+            : undefined
+        }
         onConfirm={() => {
           if (pendingDelete) {
             removeMutation.mutate({ id: pendingDelete.id, preview: pendingDelete.preview });

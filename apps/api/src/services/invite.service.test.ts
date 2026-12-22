@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { ConflictError, ValidationError } from "../errors/app.errors.js";
+import { ConflictError, NotFoundError, ValidationError } from "../errors/app.errors.js";
+import { signToken } from "../lib/jwt.js";
 import type { HouseholdInviteRepository } from "../repositories/household-invite.repository.js";
 import type { HouseholdMemberRepository } from "../repositories/household-member.repository.js";
 import type { HouseholdRepository } from "../repositories/household.repository.js";
@@ -35,6 +36,8 @@ const openMember = {
 describe("InviteService", () => {
   it("rejects an expired invite", async () => {
     const invites: HouseholdInviteRepository = {
+      listOpen: vi.fn().mockResolvedValue([]),
+      delete: vi.fn(),
       create: vi.fn(),
       findByToken: vi.fn().mockResolvedValue({
         id: "inv-1",
@@ -52,6 +55,8 @@ describe("InviteService", () => {
 
   it("adds a guest membership and returns a session", async () => {
     const invites: HouseholdInviteRepository = {
+      listOpen: vi.fn().mockResolvedValue([]),
+      delete: vi.fn(),
       create: vi.fn(),
       findByToken: vi.fn().mockResolvedValue({
         id: "inv-1",
@@ -78,6 +83,8 @@ describe("InviteService", () => {
       deleteById: vi.fn(),
     };
     const members: HouseholdMemberRepository = {
+      countByHousehold: vi.fn().mockResolvedValue(1),
+      removeAccess: vi.fn(),
       listByUser: vi.fn(),
       listByHousehold: vi.fn().mockResolvedValue([]),
       findByUserAndHousehold: vi.fn().mockResolvedValue(null),
@@ -97,9 +104,10 @@ describe("InviteService", () => {
       password: null,
       googleSub: null,
       isGuest: true,
+      sessionVersion: 0,
       createdAt: new Date(),
     }),
-    promoteGuest: vi.fn(),
+    promoteGuest: vi.fn().mockResolvedValue({ id: "guest-1", sessionVersion: 1 }),
     deleteGuestsWithoutMembership: vi.fn(),
     deleteExpiredGuests: vi.fn(),
     touchLastSeen: vi.fn(),
@@ -134,6 +142,8 @@ describe("InviteService", () => {
 
   it("links an account to an existing member without creating another name", async () => {
     const invites: HouseholdInviteRepository = {
+      listOpen: vi.fn().mockResolvedValue([]),
+      delete: vi.fn(),
       create: vi.fn(),
       findByToken: vi.fn().mockResolvedValue({
         id: "inv-1",
@@ -160,6 +170,8 @@ describe("InviteService", () => {
       deleteById: vi.fn(),
     };
     const members: HouseholdMemberRepository = {
+      countByHousehold: vi.fn().mockResolvedValue(1),
+      removeAccess: vi.fn(),
       listByUser: vi.fn(),
       listByHousehold: vi.fn(),
       findByUserAndHousehold: vi.fn().mockResolvedValue(null),
@@ -175,13 +187,14 @@ describe("InviteService", () => {
         password: "hash",
         googleSub: null,
         isGuest: false,
+        sessionVersion: 0,
         createdAt: new Date(),
       }),
       linkGoogleSub: vi.fn(),
       createWithHousehold: vi.fn(),
       createAccount: vi.fn(),
       createGuest: vi.fn(),
-      promoteGuest: vi.fn(),
+      promoteGuest: vi.fn().mockResolvedValue({ id: "guest-1", sessionVersion: 1 }),
       deleteGuestsWithoutMembership: vi.fn(),
       deleteExpiredGuests: vi.fn(),
     touchLastSeen: vi.fn(),
@@ -218,6 +231,8 @@ describe("InviteService", () => {
 
   it("refuses to link a member that already has an account", async () => {
     const invites: HouseholdInviteRepository = {
+      listOpen: vi.fn().mockResolvedValue([]),
+      delete: vi.fn(),
       create: vi.fn(),
       findByToken: vi.fn().mockResolvedValue({
         id: "inv-1",
@@ -238,6 +253,8 @@ describe("InviteService", () => {
       deleteById: vi.fn(),
     };
     const members: HouseholdMemberRepository = {
+      countByHousehold: vi.fn().mockResolvedValue(1),
+      removeAccess: vi.fn(),
       listByUser: vi.fn(),
       listByHousehold: vi.fn(),
       findByUserAndHousehold: vi.fn(),
@@ -253,13 +270,14 @@ describe("InviteService", () => {
         password: "hash",
         googleSub: null,
         isGuest: false,
+        sessionVersion: 0,
         createdAt: new Date(),
       }),
       linkGoogleSub: vi.fn(),
       createWithHousehold: vi.fn(),
       createAccount: vi.fn(),
       createGuest: vi.fn(),
-      promoteGuest: vi.fn(),
+      promoteGuest: vi.fn().mockResolvedValue({ id: "guest-1", sessionVersion: 1 }),
       deleteGuestsWithoutMembership: vi.fn(),
       deleteExpiredGuests: vi.fn(),
     touchLastSeen: vi.fn(),
@@ -363,6 +381,7 @@ describe("InviteService", () => {
           password: "hashed-password",
           googleSub: null,
           isGuest: false,
+        sessionVersion: 0,
           createdAt: new Date(),
         }),
       },
@@ -404,6 +423,7 @@ describe("InviteService", () => {
           password: null,
           googleSub: null,
           isGuest: true,
+          sessionVersion: 0,
           createdAt: new Date(),
           lastSeenAt: new Date(),
         }),
@@ -446,6 +466,7 @@ describe("InviteService", () => {
           password: null,
           googleSub: null,
           isGuest: true,
+          sessionVersion: 0,
           createdAt: new Date(),
           lastSeenAt: new Date(),
         }),
@@ -489,6 +510,7 @@ describe("InviteService", () => {
           password: null,
           googleSub: null,
           isGuest: true,
+          sessionVersion: 0,
           createdAt: new Date(),
           lastSeenAt: new Date(),
         }),
@@ -498,6 +520,7 @@ describe("InviteService", () => {
           password: "hash",
           googleSub: null,
           isGuest: false,
+        sessionVersion: 0,
           createdAt: new Date(),
           lastSeenAt: new Date(),
         }),
@@ -522,6 +545,86 @@ describe("InviteService", () => {
     expect(users.promoteGuest).not.toHaveBeenCalled();
     expect(members.updateRole).not.toHaveBeenCalled();
   });
+
+  it("signs the upgraded guest in with the new session version", async () => {
+    const { service } = buildInviteService({
+      users: {
+        findById: vi.fn().mockResolvedValue({
+          id: "guest-1",
+          email: "guest+1@guests.foyer.invalid",
+          password: null,
+          googleSub: null,
+          isGuest: true,
+          sessionVersion: 0,
+          createdAt: new Date(),
+          lastSeenAt: new Date(),
+        }),
+        findByEmail: vi.fn().mockResolvedValue(null),
+      },
+      members: {
+        findByUserAndHousehold: vi.fn().mockResolvedValue({ id: "mem-1", role: "guest" }),
+      },
+      tenants: { claimIfUnclaimed: vi.fn().mockResolvedValue(true) },
+    });
+
+    await service.upgradeGuest("guest-1", householdId, {
+      email: "nina@example.com",
+      password: "password1",
+      tenantId,
+    });
+
+    expect(signToken).toHaveBeenLastCalledWith({ userId: "guest-1", sessionVersion: 1 });
+  });
+
+  it("stops accepting people once the household is full", async () => {
+    const { service, members, users } = buildInviteService({
+      members: { countByHousehold: vi.fn().mockResolvedValue(50) },
+    });
+
+    await expect(service.acceptAsGuest("a".repeat(43), tenantId)).rejects.toBeInstanceOf(
+      ConflictError,
+    );
+    expect(users.createGuest).not.toHaveBeenCalled();
+    expect(members.create).not.toHaveBeenCalled();
+  });
+
+  it("lists guests, and hides emails from a guest reader", async () => {
+    const createdAt = new Date("2026-12-20T20:38:00.000Z");
+    const rows = [
+      {
+        userId: "admin-1",
+        role: "admin",
+        createdAt,
+        user: { email: "ada@example.com", isGuest: false, lastSeenAt: createdAt },
+      },
+      {
+        userId: "guest-1",
+        role: "guest",
+        createdAt,
+        user: { email: "guest+1@guests.foyer.invalid", isGuest: true, lastSeenAt: createdAt },
+      },
+    ];
+    const { service } = buildInviteService({
+      members: { listByHousehold: vi.fn().mockResolvedValue(rows) },
+      tenants: { findAllByHousehold: vi.fn().mockResolvedValue([]) },
+    });
+
+    const forAdmin = await service.listAccess(householdId, "admin");
+    const forGuest = await service.listAccess(householdId, "guest");
+
+    expect(forAdmin.map((item) => item.email)).toEqual(["ada@example.com", null]);
+    expect(forAdmin[1]).toMatchObject({ isGuest: true, lastSeenAt: createdAt.toISOString() });
+    expect(JSON.stringify(forGuest)).not.toContain("ada");
+  });
+
+  it("cancels an invite of this household only", async () => {
+    const { service, invites } = buildInviteService({
+      invites: { delete: vi.fn().mockResolvedValue(false) },
+    });
+
+    await expect(service.cancel(householdId, "inv-other")).rejects.toBeInstanceOf(NotFoundError);
+    expect(invites.delete).toHaveBeenCalledWith("inv-other", householdId);
+  });
 });
 
 function buildInviteService(overrides?: {
@@ -532,6 +635,8 @@ function buildInviteService(overrides?: {
   tenants?: Partial<TenantRepository>;
 }) {
   const invites: HouseholdInviteRepository = {
+    listOpen: vi.fn().mockResolvedValue([]),
+    delete: vi.fn(),
     create: vi.fn().mockResolvedValue({
       id: "inv-1",
       token: "b".repeat(43),
@@ -567,6 +672,8 @@ function buildInviteService(overrides?: {
     ...overrides?.households,
   };
   const members: HouseholdMemberRepository = {
+    countByHousehold: vi.fn().mockResolvedValue(1),
+    removeAccess: vi.fn(),
     listByUser: vi.fn(),
     listByHousehold: vi.fn().mockResolvedValue([]),
     findByUserAndHousehold: vi.fn().mockResolvedValue(null),
@@ -587,9 +694,10 @@ function buildInviteService(overrides?: {
       password: null,
       googleSub: null,
       isGuest: true,
+      sessionVersion: 0,
       createdAt: new Date(),
     }),
-    promoteGuest: vi.fn(),
+    promoteGuest: vi.fn().mockResolvedValue({ id: "guest-1", sessionVersion: 1 }),
     deleteGuestsWithoutMembership: vi.fn(),
     deleteExpiredGuests: vi.fn(),
     touchLastSeen: vi.fn(),

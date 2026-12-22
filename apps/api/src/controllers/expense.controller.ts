@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import { assertHouseholdAccess } from "../lib/household-access.js";
+import { assertHouseholdAccess, assertHouseholdMember } from "../lib/household-access.js";
 import { parseOrThrow } from "../lib/validation.js";
 import { expenseService, type ExpenseService } from "../services/expense.service.js";
 import {
@@ -45,7 +45,7 @@ export class ExpenseController {
   update = async (c: Context) => {
     const { id } = parseOrThrow(expenseIdParamSchema, c.req.param());
     const existing = await this.service.getById(id);
-    assertHouseholdAccess(c, existing.householdId);
+    assertHouseholdMember(c, existing.householdId);
     const body = parseOrThrow(updateExpenseSchema, await c.req.json());
     const expense = await this.service.update(id, body);
     return c.json(expense, 200);
@@ -54,7 +54,7 @@ export class ExpenseController {
   remove = async (c: Context) => {
     const { id } = parseOrThrow(expenseIdParamSchema, c.req.param());
     const existing = await this.service.getById(id);
-    assertHouseholdAccess(c, existing.householdId);
+    assertHouseholdMember(c, existing.householdId);
     const expense = await this.service.delete(id);
     return c.json(expense, 200);
   };
@@ -62,7 +62,7 @@ export class ExpenseController {
   assignSplits = async (c: Context) => {
     const { id } = parseOrThrow(expenseIdParamSchema, c.req.param());
     const existing = await this.service.getById(id);
-    assertHouseholdAccess(c, existing.householdId);
+    assertHouseholdMember(c, existing.householdId);
     const body = parseOrThrow(assignSplitsSchema, await c.req.json());
     const splits = await this.service.assignSplits(id, body);
     return c.json(splits, 201);
@@ -79,7 +79,7 @@ export class ExpenseController {
   resetSplits = async (c: Context) => {
     const { id } = parseOrThrow(expenseIdParamSchema, c.req.param());
     const existing = await this.service.getById(id);
-    assertHouseholdAccess(c, existing.householdId);
+    assertHouseholdMember(c, existing.householdId);
     const splits = await this.service.resetSplitsToDefault(id);
     return c.json(splits, 200);
   };

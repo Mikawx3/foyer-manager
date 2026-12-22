@@ -1,6 +1,7 @@
 import { MoreHorizontal, Settings, TrendingUp } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
+import { useHouseholdPermissions } from "../../hooks/useHouseholdPermissions.ts";
 import { Modal } from "../ui/Modal.tsx";
 
 interface MoreNavSheetProps {
@@ -18,6 +19,8 @@ export function MoreNavSheet({ householdId, open, onClose }: MoreNavSheetProps) 
   const { t } = useTranslation("nav");
   const navigate = useNavigate();
   const location = useLocation();
+  const { canEdit } = useHouseholdPermissions(householdId);
+  const visibleItems = canEdit ? moreItems : moreItems.filter((item) => item.to !== "income");
 
   const handleNavigate = (path: string) => {
     navigate(`/households/${householdId}/${path}`);
@@ -27,7 +30,7 @@ export function MoreNavSheet({ householdId, open, onClose }: MoreNavSheetProps) 
   return (
     <Modal title={t("moreMenu")} open={open} onClose={onClose}>
       <nav className="space-y-1 p-4" aria-label={t("moreMenu")}>
-        {moreItems.map(({ to, labelKey, icon: Icon }) => {
+        {visibleItems.map(({ to, labelKey, icon: Icon }) => {
           const href = `/households/${householdId}/${to}`;
           const isActive =
             location.pathname === href || location.pathname.startsWith(`${href}/`);

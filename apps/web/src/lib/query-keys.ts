@@ -6,6 +6,7 @@ export const queryKeys = {
   households: ["households"] as const,
   household: (id: string) => ["households", id] as const,
   householdAccess: (householdId: string) => ["households", householdId, "access"] as const,
+  householdInvites: (householdId: string) => ["households", householdId, "invites"] as const,
   householdDeletionPreview: (householdId: string) =>
     ["households", householdId, "deletion-preview"] as const,
   tenants: (householdId: string) => ["tenants", householdId] as const,
@@ -29,6 +30,10 @@ export const queryKeys = {
   expenseStats: (householdId: string, month: string, participantScope: string = "all") =>
     ["expense-stats", householdId, month, participantScope] as const,
   defaultSplits: (householdId: string) => ["default-splits", householdId] as const,
+  bankConnections: (householdId: string) => ["bank", householdId, "connections"] as const,
+  bankTransactions: (householdId: string) => ["bank", householdId, "transactions"] as const,
+  bankInstitutions: (householdId: string, country: string) =>
+    ["bank", householdId, "institutions", country] as const,
   resolvedDefaultSplits: (householdId: string, categoryId: string) =>
     ["default-splits", householdId, "resolve", categoryId] as const,
 };

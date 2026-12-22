@@ -4,6 +4,12 @@ node_modules/
 .env.*
 !.env.example
 !.env.*.example
+# Private keys (bank connection, TLS).
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
 dist/
 dist-ssr/
 __pycache__/

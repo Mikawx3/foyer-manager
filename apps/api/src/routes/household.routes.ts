@@ -3,6 +3,7 @@ import { defaultSplitController } from "../controllers/default-split.controller.
 import { householdController } from "../controllers/household.controller.js";
 import { recurringExpenseController } from "../controllers/recurring-expense.controller.js";
 import { settlementController } from "../controllers/settlement.controller.js";
+import { bankRoutes } from "./bank.routes.js";
 import { expenseStatsRoutes } from "./expense-stats.routes.js";
 import { incomeRoutes } from "./income.routes.js";
 
@@ -11,7 +12,10 @@ export const householdRoutes = new Hono();
 householdRoutes.get("/", householdController.list);
 householdRoutes.post("/", householdController.create);
 householdRoutes.get("/:id/access", householdController.listAccess);
+householdRoutes.delete("/:id/access/:userId", householdController.removeAccess);
+householdRoutes.get("/:id/invites", householdController.listInvites);
 householdRoutes.post("/:id/invites", householdController.createInvite);
+householdRoutes.delete("/:id/invites/:inviteId", householdController.cancelInvite);
 householdRoutes.post("/:id/guest-account", householdController.upgradeGuest);
 householdRoutes.post("/:id/tenants", householdController.createTenant);
 householdRoutes.post("/:id/tenants/:tenantId/claim", householdController.claimTenant);
@@ -36,6 +40,7 @@ householdRoutes.post("/:id/settlements", settlementController.create);
 householdRoutes.delete("/:id/settlements/:settlementId", settlementController.remove);
 householdRoutes.route("/:id/incomes", incomeRoutes);
 householdRoutes.route("/:id/expenses", expenseStatsRoutes);
+householdRoutes.route("/:id/bank", bankRoutes);
 householdRoutes.get("/:id/deletion-preview", householdController.getDeletionPreview);
 householdRoutes.get("/:id/balances", householdController.getBalances);
 householdRoutes.patch("/:id", householdController.update);

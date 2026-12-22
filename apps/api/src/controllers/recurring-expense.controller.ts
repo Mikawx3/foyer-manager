@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import { assertHouseholdAccess } from "../lib/household-access.js";
+import { assertHouseholdAccess, assertHouseholdMember } from "../lib/household-access.js";
 import { parseOrThrow } from "../lib/validation.js";
 import {
   recurringExpenseService,
@@ -25,7 +25,7 @@ export class RecurringExpenseController {
 
   create = async (c: Context) => {
     const { id } = parseOrThrow(recurringExpenseHouseholdParamSchema, c.req.param());
-    assertHouseholdAccess(c, id);
+    assertHouseholdMember(c, id);
     const body = parseOrThrow(createRecurringExpenseSchema, await c.req.json());
     const item = await this.service.create(id, body);
     return c.json(item, 201);
@@ -33,7 +33,7 @@ export class RecurringExpenseController {
 
   update = async (c: Context) => {
     const { id, recurringId } = parseOrThrow(recurringExpenseParamsSchema, c.req.param());
-    assertHouseholdAccess(c, id);
+    assertHouseholdMember(c, id);
     const body = parseOrThrow(updateRecurringExpenseSchema, await c.req.json());
     const item = await this.service.update(id, recurringId, body);
     return c.json(item, 200);
@@ -41,7 +41,7 @@ export class RecurringExpenseController {
 
   remove = async (c: Context) => {
     const { id, recurringId } = parseOrThrow(recurringExpenseParamsSchema, c.req.param());
-    assertHouseholdAccess(c, id);
+    assertHouseholdMember(c, id);
     const { deleteExpenses } = parseOrThrow(deleteRecurringExpenseQuerySchema, c.req.query());
     const item = await this.service.delete(id, recurringId, { deleteExpenses });
     return c.json(item, 200);
@@ -49,7 +49,7 @@ export class RecurringExpenseController {
 
   generate = async (c: Context) => {
     const { id, recurringId } = parseOrThrow(recurringExpenseParamsSchema, c.req.param());
-    assertHouseholdAccess(c, id);
+    assertHouseholdMember(c, id);
     const expense = await this.service.generateOne(id, recurringId);
     return c.json(expense, 201);
   };

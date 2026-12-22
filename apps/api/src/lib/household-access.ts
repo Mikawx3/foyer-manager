@@ -24,6 +24,15 @@ export function assertHouseholdAccess(c: Context, householdId: string): Househol
   return membership.role;
 }
 
+/** Everyone but invited guests, who can only look and add expenses. */
+export function assertHouseholdMember(c: Context, householdId: string): HouseholdRole {
+  const role = assertHouseholdAccess(c, householdId);
+  if (role === "guest") {
+    throw new ForbiddenError("Create an account to do this");
+  }
+  return role;
+}
+
 export function assertHouseholdAdmin(c: Context, householdId: string): void {
   const role = assertHouseholdAccess(c, householdId);
   if (isLocalDeployment()) {

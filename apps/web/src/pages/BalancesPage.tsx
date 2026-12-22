@@ -16,6 +16,7 @@ import { EmptyState } from "../components/ui/EmptyState.tsx";
 import { ErrorMessage } from "../components/ui/ErrorMessage.tsx";
 import { ListSkeleton } from "../components/ui/Skeleton.tsx";
 import { useFormat } from "../hooks/useFormat.ts";
+import { useHouseholdPermissions } from "../hooks/useHouseholdPermissions.ts";
 import {
   createSettlement,
   deleteSettlement,
@@ -55,6 +56,7 @@ export function BalancesPage() {
   const { t: tCategories } = useTranslation("categories");
   const { t: tStats } = useTranslation("stats");
   const { formatCurrency, formatDate } = useFormat();
+  const { canEdit } = useHouseholdPermissions(householdId);
 
   const [balancePeriod, setBalancePeriod] = useState<"all" | "current">("all");
   const [categoryMonth, setCategoryMonth] = useState(currentMonthValue);
@@ -229,7 +231,7 @@ export function BalancesPage() {
             {isSolo ? t("subtitleSolo") : t("subtitleShared")}
           </p>
         </div>
-        {!isSolo && tenants.length >= 2 && (
+        {canEdit && !isSolo && tenants.length >= 2 && (
           <button
             type="button"
             className={`${btnSecondary} shrink-0 rounded-lg border border-border px-3 py-2`}
@@ -323,7 +325,7 @@ export function BalancesPage() {
             balances={balancesQuery.data}
             suggestions={suggestions}
             tenantNameById={tenantNameById}
-            onSettle={openSuggestedSettlementModal}
+            onSettle={canEdit ? openSuggestedSettlementModal : undefined}
           />
 
           <section className="space-y-3">
@@ -438,6 +440,7 @@ export function BalancesPage() {
                       amount: formatCurrency(suggestion.amount),
                     })}
                   </span>
+                  {canEdit && (
                   <button
                     type="button"
                     className={`${btnPrimary} w-full sm:w-auto`}
@@ -453,6 +456,7 @@ export function BalancesPage() {
                   >
                     {tCommon("markAsPaid")}
                   </button>
+                  )}
                 </li>
               );
             })}
@@ -482,6 +486,7 @@ export function BalancesPage() {
                 const toName =
                   tenantNameById.get(settlement.toTenantId) ?? settlement.toTenantId;
                 const canUndo =
+                  canEdit &&
                   Date.now() - new Date(settlement.createdAt).getTime() < UNDO_WINDOW_MS;
 
                 return (

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
+import { BankInboxSection } from "../components/expenses/BankInboxSection.tsx";
 import { ExpenseEditModal } from "../components/expenses/ExpenseEditModal.tsx";
 import { ParticipantScopeToggle } from "../components/expenses/ParticipantScopeToggle.tsx";
 import { RecurringExpensesSection } from "../components/expenses/RecurringExpensesSection.tsx";
@@ -24,6 +25,7 @@ import { ConfirmModal } from "../components/ui/ConfirmModal.tsx";
 import { Modal } from "../components/ui/Modal.tsx";
 import { ListSkeleton } from "../components/ui/Skeleton.tsx";
 import { useFormat } from "../hooks/useFormat.ts";
+import { useHouseholdPermissions } from "../hooks/useHouseholdPermissions.ts";
 import {
   createCategory,
   createExpense,
@@ -55,6 +57,7 @@ import {
   splitParticipantsFromExpenseSplits,
 } from "../lib/expense-splits.ts";
 import { queryKeys } from "../lib/query-keys.ts";
+import { useDeploymentMode } from "../contexts/DeploymentModeContext.tsx";
 import { mutationToastHandlers } from "../lib/toast.ts";
 import { markFirstExpenseSaved } from "../lib/guest-account-prompt.ts";
 import type { CreateExpenseForm, UpdateExpenseForm } from "../lib/schemas.ts";
@@ -99,11 +102,13 @@ function ExpenseSplits({
   householdId,
   tenants,
   expenseFilters,
+  canEdit,
 }: {
   expense: Expense;
   householdId: string;
   tenants: Tenant[];
   expenseFilters: ExpenseListFilters;
+  canEdit: boolean;
 }) {
   const expenseId = expense.id;
   const [expanded, setExpanded] = useState(false);
@@ -180,7 +185,7 @@ function ExpenseSplits({
         >
           {splitsQuery.isLoading ? tCommon("loadingSplits") : toggleLabel}
         </button>
-        {expense.splitMode === "custom" && (
+        {canEdit && expense.splitMode === "custom" && (
           <button
             type="button"
             className={btnSecondary}
@@ -208,7 +213,7 @@ function ExpenseSplits({
               />
             </div>
           )}
-          {!splitsComplete && tenants.length > 0 && (
+          {canEdit && !splitsComplete && tenants.length > 0 && (
             <>
               <SplitForm
                 tenants={splitParticipantTenants}
@@ -240,6 +245,9 @@ export function ExpensesPage() {
   const { t: tCategories } = useTranslation("categories");
   const { t: tStats } = useTranslation("stats");
   const { formatCurrency, formatDate } = useFormat();
+  const { bankingEnabled } = useDeploymentMode();
+  const { canEdit, canUseBank } = useHouseholdPermissions(householdId);
+  const showBankInbox = bankingEnabled && canUseBank;
 
   const csvHeaders = useMemo(() => getCsvHeaders(tExport), [tExport]);
 
@@ -518,11 +526,23 @@ export function ExpensesPage() {
                 householdId={householdId}
                 categories={categoriesQuery.data}
                 tenants={activeTenantsForPickers}
+                canEdit={canEdit}
               />
             )}
 
             {activeTab === "expenses" && (
               <>
+            {showBankInbox && categoriesQuery.data && (
+              <div className="mb-6">
+                <BankInboxSection
+                  householdId={householdId}
+                  categories={categoriesQuery.data}
+                  tenants={activeTenantsForPickers}
+                  isSolo={isSolo}
+                  onCreateCategory={handleCreateCategory}
+                />
+              </div>
+            )}
             <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
               <MonthNavigator
                 month={month}
@@ -695,6 +715,7 @@ export function ExpensesPage() {
                             </span>
                           </p>
                         </div>
+                        {canEdit && (
                         <div className="flex shrink-0 items-start gap-0">
                           <button
                             type="button"
@@ -719,6 +740,7 @@ export function ExpensesPage() {
                             <Trash2 className="h-4 w-4" strokeWidth={2} />
                           </button>
                         </div>
+                        )}
                       </div>
                       {tenantsQuery.data && tenantsQuery.data.length > 0 && !isSolo && (
                         <ExpenseSplits
@@ -726,6 +748,7 @@ export function ExpensesPage() {
                           householdId={householdId}
                           tenants={tenantsQuery.data}
                           expenseFilters={expenseFilters}
+                          canEdit={canEdit}
                         />
                       )}
                     </li>
@@ -817,7 +840,7 @@ export function ExpensesPage() {
             tenants={activeTenantsForPickers}
             isSolo={isSolo}
             onSubmit={handleCreateExpense}
-            onCreateCategory={handleCreateCategory}
+            onCreateCategory={canEdit ? handleCreateCategory : undefined}
             isPending={createExpenseMutation.isPending || createCategoryMutation.isPending}
           />
         </Modal>

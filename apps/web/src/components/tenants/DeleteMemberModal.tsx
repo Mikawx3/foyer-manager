@@ -11,6 +11,8 @@ interface DeleteMemberModalProps {
   householdId: string;
   memberName: string;
   preview: TenantRemovalPreview | null;
+  /** What happens to the person's access, when there are accounts. */
+  accessNote?: string;
   onConfirm: () => void;
   onCancel: () => void;
   isLoading?: boolean;
@@ -24,6 +26,7 @@ export function DeleteMemberModal({
   householdId,
   memberName,
   preview,
+  accessNote,
   onConfirm,
   onCancel,
   isLoading = false,
@@ -62,6 +65,9 @@ export function DeleteMemberModal({
   return (
     <Modal title={title} open={isOpen} onClose={onCancel}>
       <p className="text-base text-stone-600 md:text-sm">{message}</p>
+      {!isBlocked && accessNote && (
+        <p className="mt-3 text-base text-stone-600 md:text-sm">{accessNote}</p>
+      )}
       {!isBlocked && soloWarning && (
         <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
           {soloWarning}

@@ -41,12 +41,14 @@ interface RecurringExpensesSectionProps {
   householdId: string;
   categories: Category[];
   tenants: Tenant[];
+  canEdit: boolean;
 }
 
 export function RecurringExpensesSection({
   householdId,
   categories,
   tenants,
+  canEdit,
 }: RecurringExpensesSectionProps) {
   const { t } = useTranslation("recurring");
   const { t: tCommon } = useTranslation("common");
@@ -147,7 +149,7 @@ export function RecurringExpensesSection({
     }),
   });
 
-  const canAdd = tenants.length > 0 && categories.length > 0;
+  const canAdd = canEdit && tenants.length > 0 && categories.length > 0;
 
   return (
     <div className="space-y-4">
@@ -227,6 +229,7 @@ export function RecurringExpensesSection({
                         </span>
                       </div>
                     </div>
+                    {canEdit && (
                     <div className="flex shrink-0 flex-col gap-1">
                       <button
                         type="button"
@@ -245,7 +248,9 @@ export function RecurringExpensesSection({
                         <Trash2 className="h-4 w-4" strokeWidth={2} />
                       </button>
                     </div>
+                    )}
                   </div>
+                  {canEdit && (
                   <button
                     type="button"
                     className={`${btnSecondary} mt-3 w-full`}
@@ -256,6 +261,7 @@ export function RecurringExpensesSection({
                   >
                     {item.active ? tCommon("pause") : tCommon("resume")}
                   </button>
+                  )}
                 </li>
               );
             })}
@@ -271,7 +277,9 @@ export function RecurringExpensesSection({
                 <th className="px-4 py-3 text-left font-medium text-stone-700">{t("tableFrequency")}</th>
                 <th className="px-4 py-3 text-left font-medium text-stone-700">{t("tableNextDue")}</th>
                 <th className="px-4 py-3 text-left font-medium text-stone-700">{t("tableStatus")}</th>
-                <th className="px-4 py-3 text-right font-medium text-stone-700">{t("tableActions")}</th>
+                {canEdit && (
+                  <th className="px-4 py-3 text-right font-medium text-stone-700">{t("tableActions")}</th>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-border bg-surface">
@@ -323,6 +331,7 @@ export function RecurringExpensesSection({
                         {item.active ? tCommon("active") : tCommon("paused")}
                       </span>
                     </td>
+                    {canEdit && (
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap justify-end gap-2">
                         <button
@@ -353,6 +362,7 @@ export function RecurringExpensesSection({
                         </button>
                       </div>
                     </td>
+                    )}
                   </tr>
                 );
               })}

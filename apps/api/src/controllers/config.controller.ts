@@ -1,5 +1,6 @@
 import type { Context } from "hono";
-import { getDeploymentMode } from "../lib/deployment.js";
+import { getDeploymentMode, isCloudDeployment } from "../lib/deployment.js";
+import { isBankingConfigured } from "../lib/enable-banking.js";
 import { getGoogleClientId } from "../lib/google-identity.js";
 
 export class ConfigController {
@@ -8,6 +9,7 @@ export class ConfigController {
       {
         deploymentMode: getDeploymentMode(),
         googleClientId: getGoogleClientId(),
+        bankingEnabled: isCloudDeployment() && isBankingConfigured(),
       },
       200,
     );

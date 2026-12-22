@@ -2,6 +2,7 @@ import type { ComponentType } from "react";
 import { Navigate, Outlet, ScrollRestoration, type RouteObject } from "react-router-dom";
 import { CloudAuthRoute } from "./components/deployment/CloudAuthRoute.tsx";
 import { PublicLocaleLayout } from "./components/layout/PublicLocaleLayout.tsx";
+import { withMembersOnly } from "./components/auth/MembersOnly.tsx";
 import { ListSkeleton } from "./components/ui/Skeleton.tsx";
 import { routeTitle } from "./lib/document-title.ts";
 import { AccessibilityPage } from "./pages/AccessibilityPage.tsx";
@@ -75,6 +76,13 @@ export const routes: RouteObject[] = [
         lazy: lazyRoute(
           () => import("./pages/InvitePage.tsx"),
           (module) => withCloudAuth(module.InvitePage),
+        ),
+      },
+      {
+        path: "/bank/callback",
+        lazy: lazyRoute(
+          () => import("./pages/BankCallbackPage.tsx"),
+          (module) => withCloudAuth(module.BankCallbackPage),
         ),
       },
       {
@@ -163,7 +171,7 @@ export const routes: RouteObject[] = [
                     path: "income",
                     lazy: lazyRoute(
                       () => import("./pages/IncomePage.tsx"),
-                      (module) => module.IncomePage,
+                      (module) => withMembersOnly(module.IncomePage),
                     ),
                     handle: routeTitle("income", "title"),
                   },
@@ -206,6 +214,14 @@ export const routes: RouteObject[] = [
                           (module) => module.CategoriesSettingsPage,
                         ),
                         handle: routeTitle("nav", "categories"),
+                      },
+                      {
+                        path: "bank",
+                        lazy: lazyRoute(
+                          () => import("./pages/BankSettingsPage.tsx"),
+                          (module) => module.BankSettingsPage,
+                        ),
+                        handle: routeTitle("nav", "bank"),
                       },
                     ],
                   },

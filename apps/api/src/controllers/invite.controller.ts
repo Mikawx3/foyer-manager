@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import { UnauthorizedError } from "../errors/app.errors.js";
-import { verifyToken } from "../lib/jwt.js";
+import { resolveBearerAccess } from "../lib/user-access.js";
 import { parseOrThrow } from "../lib/validation.js";
 import { inviteService, type InviteService } from "../services/invite.service.js";
 import {
@@ -25,23 +25,16 @@ export class InviteController {
       const result = await this.service.acceptAsGuest(
         token,
         body.tenantId,
-        await optionalUserId(c),
+        (await resolveBearerAccess(c.req.header("Authorization")))?.userId,
       );
       return c.json(result, 201);
     }
 
-    const header = c.req.header("Authorization");
-    if (!header?.startsWith("Bearer ")) {
+    const access = await resolveBearerAccess(c.req.header("Authorization"));
+    if (!access) {
       throw new UnauthorizedError("Authentication required");
     }
-    let userId: string;
-    try {
-      const payload = await verifyToken(header.slice("Bearer ".length));
-      userId = payload.userId;
-    } catch {
-      throw new UnauthorizedError("Invalid or expired token");
-    }
-    const result = await this.service.acceptAsMember(token, userId, body.tenantId);
+    const result = await this.service.acceptAsMember(token, access.userId, body.tenantId);
     return c.json(result, 200);
   };
 
@@ -51,19 +44,6 @@ export class InviteController {
     const result = await this.service.registerAndJoin(token, body);
     return c.json(result, 201);
   };
-}
-
-async function optionalUserId(c: Context): Promise<string | undefined> {
-  const header = c.req.header("Authorization");
-  if (!header?.startsWith("Bearer ")) {
-    return undefined;
-  }
-  try {
-    const payload = await verifyToken(header.slice("Bearer ".length));
-    return payload.userId;
-  } catch {
-    return undefined;
-  }
 }
 
 export const inviteController = new InviteController();

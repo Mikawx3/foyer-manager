@@ -244,6 +244,7 @@ describe("HouseholdService", () => {
       deleteGuestsWithoutMembership: vi.fn(),
       deleteExpiredGuests: vi.fn(),
     };
+    const bank = { closeConnections: vi.fn() };
     const service = new HouseholdService(
       repository,
       undefined as never,
@@ -252,9 +253,16 @@ describe("HouseholdService", () => {
       undefined as never,
       members as never,
       users as never,
+      bank,
     );
 
     await service.delete(householdId);
+
+    // The consent must be closed while we still know the session.
+    expect(bank.closeConnections).toHaveBeenCalledWith({ householdId });
+    expect(bank.closeConnections.mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(repository.deleteById).mock.invocationCallOrder[0]!,
+    );
 
     expect(users.deleteGuestsWithoutMembership).toHaveBeenCalledWith(["guest-1"]);
     expect(users.deleteExpiredGuests).toHaveBeenCalledOnce();

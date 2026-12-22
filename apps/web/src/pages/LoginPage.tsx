@@ -1,4 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
+import { isAxiosError } from "axios";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -101,7 +102,11 @@ export function LoginPage() {
             />
           </FormField>
           {mutation.isError && (
-            <p className={inlineError}>{getApiErrorMessage(mutation.error)}</p>
+            <p className={inlineError}>
+              {isAxiosError(mutation.error) && mutation.error.response?.status === 401
+                ? t("invalidCredentials")
+                : getApiErrorMessage(mutation.error)}
+            </p>
           )}
           <button
             type="submit"

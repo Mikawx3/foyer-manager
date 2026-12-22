@@ -2,6 +2,8 @@ import { SignJWT, jwtVerify } from "jose";
 
 export interface JwtPayload {
   userId: string;
+  /** Must match the user's current `sessionVersion`; tokens issued before it existed count as 0. */
+  sessionVersion?: number;
 }
 
 function getSecret(): Uint8Array {
@@ -17,7 +19,7 @@ function getExpiresIn(): string {
 }
 
 export async function signToken(payload: JwtPayload, expiresIn?: string): Promise<string> {
-  return new SignJWT({ userId: payload.userId })
+  return new SignJWT({ userId: payload.userId, sv: payload.sessionVersion ?? 0 })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime(expiresIn ?? getExpiresIn())
@@ -25,10 +27,10 @@ export async function signToken(payload: JwtPayload, expiresIn?: string): Promis
 }
 
 export async function verifyToken(token: string): Promise<JwtPayload> {
-  const { payload } = await jwtVerify(token, getSecret());
+  const { payload } = await jwtVerify(token, getSecret(), { algorithms: ["HS256"] });
   const userId = payload.userId;
   if (typeof userId !== "string" || userId.length === 0) {
     throw new Error("Invalid token payload");
   }
-  return { userId };
+  return { userId, sessionVersion: typeof payload.sv === "number" ? payload.sv : 0 };
 }

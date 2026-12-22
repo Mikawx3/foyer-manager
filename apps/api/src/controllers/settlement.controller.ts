@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import { assertHouseholdAccess } from "../lib/household-access.js";
+import { assertHouseholdAccess, assertHouseholdMember } from "../lib/household-access.js";
 import { parseOrThrow } from "../lib/validation.js";
 import { settlementService, type SettlementService } from "../services/settlement.service.js";
 import {
@@ -20,7 +20,7 @@ export class SettlementController {
 
   create = async (c: Context) => {
     const { id } = parseOrThrow(settlementHouseholdParamSchema, c.req.param());
-    assertHouseholdAccess(c, id);
+    assertHouseholdMember(c, id);
     const body = parseOrThrow(createSettlementSchema, await c.req.json());
     const settlement = await this.service.create(id, body);
     return c.json(settlement, 201);
@@ -28,7 +28,7 @@ export class SettlementController {
 
   remove = async (c: Context) => {
     const { id, settlementId } = parseOrThrow(settlementParamsSchema, c.req.param());
-    assertHouseholdAccess(c, id);
+    assertHouseholdMember(c, id);
     const settlement = await this.service.delete(id, settlementId);
     return c.json(settlement, 200);
   };

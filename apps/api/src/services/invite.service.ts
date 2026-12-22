@@ -1,10 +1,13 @@
 import {
   SOLO_SELF_NAME,
   type AcceptInviteResponse,
+  type HouseholdRole,
   type HouseholdAccessMember,
   type HouseholdInviteCreated,
   type HouseholdInvitePreview,
+  type HouseholdOpenInvite,
 } from "@foyer/types";
+import type { User } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors/app.errors.js";
@@ -34,6 +37,8 @@ import { logProductEvent } from "../lib/product-event.js";
 
 const INVITE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 const BCRYPT_ROUNDS = 10;
+/** Stops a leaked link from filling a household. */
+const MAX_HOUSEHOLD_ACCESS = 50;
 
 function displayNameFromEmail(email: string): string {
   const localPart = email.split("@")[0]?.trim();
@@ -81,6 +86,21 @@ export class InviteService {
     };
   }
 
+  async listOpen(householdId: string): Promise<HouseholdOpenInvite[]> {
+    const invites = await this.invites.listOpen(householdId, new Date());
+    return invites.map((invite) => ({
+      id: invite.id,
+      createdAt: invite.createdAt.toISOString(),
+      expiresAt: invite.expiresAt.toISOString(),
+    }));
+  }
+
+  async cancel(householdId: string, inviteId: string): Promise<void> {
+    if (!(await this.invites.delete(inviteId, householdId))) {
+      throw new NotFoundError("Invite not found");
+    }
+  }
+
   async preview(token: string): Promise<HouseholdInvitePreview> {
     const invite = await this.requireOpenInvite(token);
     const household = await this.households.findById(invite.householdId);
@@ -102,7 +122,7 @@ export class InviteService {
     };
   }
 
-  async listAccess(householdId: string): Promise<HouseholdAccessMember[]> {
+  async listAccess(householdId: string, viewerRole: HouseholdRole): Promise<HouseholdAccessMember[]> {
     const household = await this.households.findById(householdId);
     if (!household) {
       throw new NotFoundError("Household not found");
@@ -112,15 +132,28 @@ export class InviteService {
     const access: HouseholdAccessMember[] = [];
     for (const membership of memberships) {
       if (membership.user.isGuest) {
+        access.push({
+          userId: membership.userId,
+          name: "",
+          role: parseHouseholdRole(membership.role),
+          isGuest: true,
+          email: null,
+          joinedAt: membership.createdAt.toISOString(),
+          lastSeenAt: membership.user.lastSeenAt.toISOString(),
+        });
         continue;
       }
       const tenant = await this.tenants.findByHouseholdAndUser(householdId, membership.userId);
       access.push({
         userId: membership.userId,
-        name: tenant?.name ?? displayNameFromEmail(membership.user.email),
+        name:
+          tenant?.name ??
+          (viewerRole === "guest" ? "" : displayNameFromEmail(membership.user.email)),
         role: parseHouseholdRole(membership.role),
         isGuest: false,
-        email: membership.user.email,
+        email: viewerRole === "guest" ? null : membership.user.email,
+        joinedAt: membership.createdAt.toISOString(),
+        lastSeenAt: null,
       });
     }
     return access;
@@ -137,10 +170,13 @@ export class InviteService {
       throw new ConflictError("This member is already linked to an account");
     }
     await this.users.deleteExpiredGuests(new Date(Date.now() - GUEST_TTL_MS));
-    const userId = await this.resolveGuestUser(invite.householdId, existingUserId);
-    await this.ensureMembership(invite.householdId, userId, "guest");
+    const guest = await this.resolveGuestUser(invite.householdId, existingUserId);
+    await this.ensureMembership(invite.householdId, guest.id, "guest");
     logProductEvent({ name: "guest_joined" });
-    const sessionToken = await signToken({ userId }, GUEST_TOKEN_EXPIRES_IN);
+    const sessionToken = await signToken(
+      { userId: guest.id, sessionVersion: guest.sessionVersion },
+      GUEST_TOKEN_EXPIRES_IN,
+    );
     return { householdId: invite.householdId, token: sessionToken, tenantId: tenant.id };
   }
 
@@ -157,6 +193,7 @@ export class InviteService {
     if (user.isGuest) {
       throw new ValidationError("Create an account to link this member");
     }
+    await this.assertRoom(invite.householdId, user.id);
     await claimTenantForUser(this.tenants, invite.householdId, tenantId, user.id);
     await this.ensureMembership(invite.householdId, user.id, "member");
     return { householdId: invite.householdId, token: null, tenantId };
@@ -171,6 +208,7 @@ export class InviteService {
     if (existing) {
       throw new ConflictError("Email already registered");
     }
+    await this.assertRoom(invite.householdId);
     const tenantId = await this.resolveJoinTenant(invite.householdId, input);
     const tenant = await this.requireActiveMember(invite.householdId, tenantId);
     if (tenant.userId !== null) {
@@ -185,7 +223,10 @@ export class InviteService {
     await claimTenantForUser(this.tenants, invite.householdId, tenant.id, user.id);
     await this.ensureMembership(invite.householdId, user.id, "member");
     logProductEvent({ name: "account_created", method: "invite" });
-    const sessionToken = await signToken({ userId: user.id });
+    const sessionToken = await signToken({
+      userId: user.id,
+      sessionVersion: user.sessionVersion,
+    });
     return { householdId: invite.householdId, token: sessionToken, tenantId: tenant.id };
   }
 
@@ -246,7 +287,7 @@ export class InviteService {
       throw new ConflictError("Email already registered");
     }
     const passwordHash = await bcrypt.hash(input.password, BCRYPT_ROUNDS);
-    await this.users.promoteGuest(user.id, input.email.trim().toLowerCase(), passwordHash);
+    const account = await this.users.promoteGuest(user.id, input.email.trim().toLowerCase(), passwordHash);
 
     if (membership.role === "admin") {
       const already = await this.tenants.findByHouseholdAndUser(householdId, user.id);
@@ -254,7 +295,10 @@ export class InviteService {
         await claimTenantForUser(this.tenants, householdId, input.tenantId, user.id);
       }
       logProductEvent({ name: "guest_converted" });
-      const sessionToken = await signToken({ userId: user.id });
+      const sessionToken = await signToken({
+        userId: account.id,
+        sessionVersion: account.sessionVersion,
+      });
       return { householdId, token: sessionToken, tenantId: already?.id ?? input.tenantId ?? "" };
     }
 
@@ -268,22 +312,34 @@ export class InviteService {
     await claimTenantForUser(this.tenants, householdId, tenant.id, user.id);
     await this.members.updateRole(membership.id, "member");
     logProductEvent({ name: "guest_converted" });
-    const sessionToken = await signToken({ userId: user.id });
+    const sessionToken = await signToken({
+      userId: account.id,
+      sessionVersion: account.sessionVersion,
+    });
     return { householdId, token: sessionToken, tenantId: tenant.id };
   }
 
-  private async resolveGuestUser(householdId: string, existingUserId?: string): Promise<string> {
+  private async resolveGuestUser(householdId: string, existingUserId?: string): Promise<User> {
     if (existingUserId) {
       const user = await this.users.findById(existingUserId);
       if (user?.isGuest && !isGuestExpired(user.lastSeenAt)) {
         const membership = await this.members.findByUserAndHousehold(user.id, householdId);
         if (membership) {
-          return user.id;
+          return user;
         }
       }
     }
-    const user = await this.users.createGuest();
-    return user.id;
+    await this.assertRoom(householdId);
+    return this.users.createGuest();
+  }
+
+  private async assertRoom(householdId: string, userId?: string): Promise<void> {
+    if (userId && (await this.members.findByUserAndHousehold(userId, householdId))) {
+      return;
+    }
+    if ((await this.members.countByHousehold(householdId)) >= MAX_HOUSEHOLD_ACCESS) {
+      throw new ConflictError("This household is full");
+    }
   }
 
   private async ensureMembership(

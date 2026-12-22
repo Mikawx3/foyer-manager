@@ -8,6 +8,8 @@ import { queryKeys } from "../lib/query-keys.ts";
 interface DeploymentModeContextValue {
   deploymentMode: DeploymentMode;
   googleClientId: string | null;
+  /** Bank connections are configured on this server (cloud only). */
+  bankingEnabled: boolean;
   isLocalMode: boolean;
   isCloudMode: boolean;
   isLoading: boolean;
@@ -34,6 +36,7 @@ export function DeploymentModeProvider({ children }: { children: ReactNode }) {
   const value: DeploymentModeContextValue = {
     deploymentMode,
     googleClientId: configQuery.data?.googleClientId ?? null,
+    bankingEnabled: configQuery.data?.bankingEnabled === true,
     isLocalMode: deploymentMode === "local",
     isCloudMode: deploymentMode === "cloud",
     isLoading: configQuery.isLoading,

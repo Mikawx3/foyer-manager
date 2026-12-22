@@ -31,7 +31,7 @@ export const createRecurringExpenseSchema = z
     paidById: z.string().cuid(),
     frequency: recurringFrequencySchema,
     startDate: z.string().date(),
-    splits: z.array(splitItemSchema).optional(),
+    splits: z.array(splitItemSchema).max(100).optional(),
   })
   .refine(
     (data) => {
@@ -54,7 +54,7 @@ export const updateRecurringExpenseSchema = z
     startDate: z.string().date().optional(),
     nextDueDate: z.string().date().optional(),
     active: z.boolean().optional(),
-    splits: z.array(splitItemSchema).optional(),
+    splits: z.array(splitItemSchema).max(100).optional(),
   })
   .refine(
     (data) => {

@@ -8,7 +8,8 @@ interface BalanceHeadlineProps {
   balances: TenantBalance[];
   suggestions: SuggestedSettlement[];
   tenantNameById: Map<string, string>;
-  onSettle: (
+  /** Absent for an invited guest, who cannot record a payment. */
+  onSettle?: (
     fromTenantId: string,
     toTenantId: string,
     fromName: string,
@@ -79,6 +80,7 @@ export function BalanceHeadline({
             </p>
           )}
         </div>
+        {onSettle && (
         <button
           type="button"
           className={`${btnPrimary} shrink-0`}
@@ -94,6 +96,7 @@ export function BalanceHeadline({
         >
           {tCommon("markAsPaid")}
         </button>
+        )}
       </div>
     </section>
   );

@@ -70,6 +70,11 @@ export function toCategoryDto(category: PrismaCategory): Category {
   };
 }
 
+/** What an invited guest sees of a member. */
+export function withoutEmail(tenant: Tenant): Tenant {
+  return { ...tenant, email: "" };
+}
+
 export function toTenantDto(tenant: PrismaTenant, viewerUserId?: string): Tenant {
   return {
     id: tenant.id,

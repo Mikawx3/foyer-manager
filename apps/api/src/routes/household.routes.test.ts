@@ -115,11 +115,60 @@ describe("household routes", () => {
     expect(previewResponse.status).toBe(403);
   });
 
+  const guestHousehold = "clh12345678901234567890123";
+  it.each([
+    ["GET", `/api/households/${guestHousehold}/incomes?month=2026-12`, undefined],
+    ["GET", `/api/households/${guestHousehold}/invites`, undefined],
+    ["GET", `/api/households/${guestHousehold}/deletion-preview`, undefined],
+    ["PATCH", `/api/households/${guestHousehold}`, { name: "Renamed" }],
+    ["DELETE", `/api/households/${guestHousehold}`, undefined],
+    ["POST", `/api/households/${guestHousehold}/invites`, undefined],
+    ["POST", "/api/categories", { name: "Travel", householdId: guestHousehold }],
+  ])("refuses an invited guest: %s %s", async (method, path, body) => {
+    process.env.DEPLOYMENT_MODE = "cloud";
+    vi.mocked(loadUserAccess).mockResolvedValue({
+      userId: "user-1",
+      isGuest: true,
+      memberships: [{ householdId: guestHousehold, role: "guest" }],
+    });
+
+    const response = await app.request(path, {
+      method,
+      headers: authHeaders,
+      body: body ? JSON.stringify(body) : undefined,
+    });
+
+    expect(response.status).toBe(403);
+  });
+
+  it("answers 400 to a body that is not JSON", async () => {
+    const response = await app.request("/api/households", {
+      method: "POST",
+      headers: authHeaders,
+      body: "{not json",
+    });
+    expect(response.status).toBe(400);
+  });
+
+  it("answers 413 to an oversized body", async () => {
+    const body = JSON.stringify({ name: "a".repeat(300 * 1024) });
+    const response = await app.request("/api/households", {
+      method: "POST",
+      headers: { ...authHeaders, "Content-Length": String(body.length) },
+      body,
+    });
+    expect(response.status).toBe(413);
+  });
+
   it("GET /api/config returns deployment mode", async () => {
     delete process.env.GOOGLE_CLIENT_ID;
     const response = await app.request("/api/config");
     expect(response.status).toBe(200);
-    const body = (await response.json()) as { deploymentMode: string; googleClientId: string | null };
-    expect(body).toEqual({ deploymentMode: "local", googleClientId: null });
+    const body = (await response.json()) as {
+      deploymentMode: string;
+      googleClientId: string | null;
+      bankingEnabled: boolean;
+    };
+    expect(body).toEqual({ deploymentMode: "local", googleClientId: null, bankingEnabled: false });
   });
 });

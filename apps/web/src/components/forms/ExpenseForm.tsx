@@ -40,6 +40,8 @@ interface ExpenseFormProps {
   initialExpense?: Expense;
   initialParticipantIds?: string[];
   initialSplits?: { tenantId: string; percentage: number }[];
+  /** Create mode: values taken from elsewhere (e.g. a bank line) to start from. */
+  prefill?: { amount: number; description: string; date: string; paidByTenantId?: string | null };
   title?: string;
   submitLabel?: string;
   layout?: "default" | "dialog";
@@ -58,6 +60,7 @@ export function ExpenseForm({
   initialExpense,
   initialParticipantIds,
   initialSplits,
+  prefill,
   title,
   submitLabel,
   layout = "default",
@@ -76,6 +79,11 @@ export function ExpenseForm({
   const allTenantIds = useMemo(() => tenants.map((tenant) => tenant.id), [tenants]);
   const tenantIdsKey = allTenantIds.join(",");
   const soleTenantId = allTenantIds[0] ?? "";
+  const prefillPaidBy =
+    prefill?.paidByTenantId && allTenantIds.includes(prefill.paidByTenantId)
+      ? prefill.paidByTenantId
+      : null;
+  const prefillDate = prefill?.date ?? null;
   const rememberedDefaults =
     variant === "create" && !isSolo
       ? resolveExpenseFormDefaults(householdId, allTenantIds, today)
@@ -94,12 +102,12 @@ export function ExpenseForm({
           participantIds: initialParticipantIds ?? allTenantIds,
         }
       : {
-          amount: Number.NaN,
-          description: "",
+          amount: prefill?.amount ?? Number.NaN,
+          description: prefill?.description ?? "",
           categoryId: "",
-          paidByTenantId: rememberedDefaults?.paidByTenantId ?? "",
+          paidByTenantId: prefillPaidBy ?? rememberedDefaults?.paidByTenantId ?? "",
           householdId,
-          date: rememberedDefaults?.date ?? today,
+          date: prefill?.date ?? rememberedDefaults?.date ?? today,
           splitMode: "default",
           splits: [],
           participantIds: rememberedDefaults?.participantIds ?? allTenantIds,
@@ -163,8 +171,8 @@ export function ExpenseForm({
 
     const applyDefaults = () => {
       const defaults = resolveExpenseFormDefaults(householdId, allTenantIds, today);
-      setValue("paidByTenantId", defaults.paidByTenantId);
-      setValue("date", defaults.date);
+      setValue("paidByTenantId", prefillPaidBy ?? defaults.paidByTenantId);
+      setValue("date", prefillDate ?? defaults.date);
       setValue("participantIds", defaults.participantIds);
       setSelectedParticipantIds(defaults.participantIds);
     };
@@ -175,7 +183,17 @@ export function ExpenseForm({
         applyDefaults();
       }
     });
-  }, [variant, isSolo, householdId, tenantIdsKey, today, setValue, allTenantIds]);
+  }, [
+    variant,
+    isSolo,
+    householdId,
+    tenantIdsKey,
+    today,
+    setValue,
+    allTenantIds,
+    prefillPaidBy,
+    prefillDate,
+  ]);
 
   const resolvedRulesQuery = useQuery({
     queryKey: queryKeys.resolvedDefaultSplits(householdId, categoryId),
@@ -349,7 +367,8 @@ export function ExpenseForm({
         : (payload.participantIds ?? allTenantIds);
       const nextDate = payload.date;
 
-      if (!isSolo) {
+      // A bank line's date and payer are not what the next manual expense should start from.
+      if (!isSolo && !prefill) {
         saveExpenseFormDefaults(householdId, {
           paidByTenantId: nextPaidBy,
           participantIds: nextParticipants,

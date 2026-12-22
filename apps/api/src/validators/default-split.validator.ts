@@ -8,7 +8,7 @@ const splitItemSchema = z.object({
 export const setDefaultSplitsSchema = z
   .object({
     categoryId: z.string().cuid().nullable(),
-    splits: z.array(splitItemSchema).min(1),
+    splits: z.array(splitItemSchema).max(100).min(1),
   })
   .refine(
     (data) => {

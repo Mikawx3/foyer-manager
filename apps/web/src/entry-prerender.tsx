@@ -27,7 +27,11 @@ export interface PrerenderedPage {
 }
 
 /** The public site is the hosted (cloud) deployment: sign-in and "create a household" links are shown. */
-const PRERENDER_CONFIG: AppConfig = { deploymentMode: "cloud", googleClientId: null };
+const PRERENDER_CONFIG: AppConfig = {
+  deploymentMode: "cloud",
+  googleClientId: null,
+  bankingEnabled: false,
+};
 
 /**
  * Renders one public page to static HTML. The prerender script calls this for

@@ -1,9 +1,13 @@
 import type { AuthResponse, AuthUser, LoginPayload, RegisterPayload } from "@foyer/types";
+import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { ConflictError, UnauthorizedError, ValidationError } from "../errors/app.errors.js";
 import { verifyGoogleIdToken, type GoogleTokenVerifier } from "../lib/google-identity.js";
 import { GUEST_TOKEN_EXPIRES_IN, isGuestExpired } from "../lib/guest-access.js";
-import { signToken, verifyToken } from "../lib/jwt.js";
+import { signToken } from "../lib/jwt.js";
+import { isBankingAllowed } from "../lib/bank-allowlist.js";
+import { isBankingConfigured } from "../lib/enable-banking.js";
+import { resolveBearerAccess } from "../lib/user-access.js";
 import { logProductEvent } from "../lib/product-event.js";
 import { toHouseholdDto } from "../lib/mappers.js";
 import {
@@ -16,6 +20,16 @@ import { parseHouseholdRole } from "../lib/household-role.js";
 import type { GoogleAuthInput, LoginInput, RegisterInput } from "../validators/auth.validator.js";
 
 const BCRYPT_ROUNDS = 10;
+/** Same answer whether the address is unknown, Google-only or the password is wrong. */
+const LOGIN_FAILED = "Invalid email or password. If you signed up with Google, use the Google button";
+
+let decoyHash: Promise<string> | undefined;
+
+/** Unknown addresses cost the same time as known ones, so timing does not reveal accounts. */
+function getDecoyHash(): Promise<string> {
+  decoyHash ??= bcrypt.hash(randomBytes(16).toString("hex"), BCRYPT_ROUNDS);
+  return decoyHash;
+}
 
 function resolveHouseholdName(
   requested: string | undefined,
@@ -50,24 +64,16 @@ export class AuthService {
 
   async startGuest(): Promise<AuthResponse> {
     const user = await this.users.createGuest();
-    const token = await signToken({ userId: user.id }, GUEST_TOKEN_EXPIRES_IN);
+    const token = await signToken(
+      { userId: user.id, sessionVersion: user.sessionVersion },
+      GUEST_TOKEN_EXPIRES_IN,
+    );
     return { token, householdId: null, isNewAccount: false };
   }
 
   async resolveGuestCaller(authorization: string | undefined): Promise<string | undefined> {
-    if (!authorization?.startsWith("Bearer ")) {
-      return undefined;
-    }
-    try {
-      const { userId } = await verifyToken(authorization.slice("Bearer ".length));
-      const user = await this.users.findById(userId);
-      if (!user?.isGuest || isGuestExpired(user.lastSeenAt)) {
-        return undefined;
-      }
-      return user.id;
-    } catch {
-      return undefined;
-    }
+    const access = await resolveBearerAccess(authorization);
+    return access?.isGuest ? access.userId : undefined;
   }
 
   async register(input: RegisterInput): Promise<AuthResponse> {
@@ -84,24 +90,22 @@ export class AuthService {
     });
 
     logProductEvent({ name: "account_created", method: "email" });
-    return this.issueSession(user.id, householdId, true);
+    return this.issueSession(user, householdId, true);
+  }
+
+  async signOutEverywhere(userId: string): Promise<void> {
+    await this.users.endSessions(userId);
   }
 
   async login(input: LoginInput): Promise<AuthResponse> {
     const user = await this.users.findByEmail(input.email);
-    if (!user?.password) {
-      throw new UnauthorizedError(
-        user && !user.isGuest ? "Sign in with Google for this account" : "Invalid email or password",
-      );
-    }
-
-    const valid = await bcrypt.compare(input.password, user.password);
-    if (!valid) {
-      throw new UnauthorizedError("Invalid email or password");
+    const valid = await bcrypt.compare(input.password, user?.password ?? (await getDecoyHash()));
+    if (!user?.password || !valid) {
+      throw new UnauthorizedError(LOGIN_FAILED);
     }
 
     const householdId = await this.resolveSessionHouseholdId(user.id);
-    return this.issueSession(user.id, householdId, false);
+    return this.issueSession(user, householdId, false);
   }
 
   async loginWithGoogle(input: GoogleAuthInput, guestUserId?: string): Promise<AuthResponse> {
@@ -123,7 +127,7 @@ export class AuthService {
     const linked = await this.users.findByGoogleSub(identity.sub);
     if (linked) {
       const householdId = await this.resolveSessionHouseholdId(linked.id);
-      return this.issueSession(linked.id, householdId, false);
+      return this.issueSession(linked, householdId, false);
     }
 
     const existing = await this.users.findByEmail(email);
@@ -135,7 +139,7 @@ export class AuthService {
         ? existing
         : await this.users.linkGoogleSub(existing.id, identity.sub);
       const householdId = await this.resolveSessionHouseholdId(user.id);
-      return this.issueSession(user.id, householdId, false);
+      return this.issueSession(user, householdId, false);
     }
 
     const householdName = resolveHouseholdName(input.householdName, identity.name, email);
@@ -146,7 +150,7 @@ export class AuthService {
       householdName,
     });
     logProductEvent({ name: "account_created", method: "google" });
-    return this.issueSession(user.id, householdId, true);
+    return this.issueSession(user, householdId, true);
   }
 
   private async claimGuestWithGoogle(
@@ -180,13 +184,14 @@ export class AuthService {
       await this.users.adoptGuestHousehold(guest.id, other.id, googleSub);
       logProductEvent({ name: "guest_converted" });
       const householdId = await this.resolveSessionHouseholdId(other.id);
-      return this.issueSession(other.id, householdId, false);
+      const account = (await this.users.findById(other.id)) ?? other;
+      return this.issueSession(account, householdId, false);
     }
 
-    await this.users.promoteGuestWithGoogle(guest.id, email, googleSub);
+    const account = await this.users.promoteGuestWithGoogle(guest.id, email, googleSub);
     logProductEvent({ name: "guest_converted" });
     const householdId = await this.resolveSessionHouseholdId(guest.id);
-    return this.issueSession(guest.id, householdId, false);
+    return this.issueSession(account, householdId, false);
   }
 
   async me(userId: string): Promise<AuthUser> {
@@ -209,6 +214,7 @@ export class AuthService {
       userId: user.id,
       email: user.email,
       isGuest: user.isGuest,
+      bankingAllowed: isBankingConfigured() && isBankingAllowed(user),
       householdId: household && only ? only.householdId : null,
       household: household ? toHouseholdDto(household) : null,
       memberships: summaries,
@@ -224,11 +230,11 @@ export class AuthService {
   }
 
   private async issueSession(
-    userId: string,
+    user: { id: string; sessionVersion: number },
     householdId: string | null,
     isNewAccount: boolean,
   ): Promise<AuthResponse> {
-    const token = await signToken({ userId });
+    const token = await signToken({ userId: user.id, sessionVersion: user.sessionVersion });
     return { token, householdId, isNewAccount };
   }
 }

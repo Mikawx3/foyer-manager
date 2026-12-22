@@ -5,6 +5,13 @@ declare global {
   var prisma: PrismaClient | undefined;
 }
 
+/** `pg` lets `sslmode` in the URL override the `ssl` option below, and its meaning changes between versions. */
+function withoutSslMode(connectionString: string): string {
+  const url = new URL(connectionString);
+  url.searchParams.delete("sslmode");
+  return url.toString();
+}
+
 function createPrismaClient(): PrismaClient {
   if (process.env.VERCEL !== "1") {
     return new PrismaClient();
@@ -16,8 +23,9 @@ function createPrismaClient(): PrismaClient {
   }
 
   const adapter = new PrismaPg({
-    connectionString,
-    ssl: { rejectUnauthorized: false },
+    connectionString: withoutSslMode(connectionString),
+    // Checks the database certificate, so nobody in between can pose as the database.
+    ssl: { rejectUnauthorized: true },
   });
   return new PrismaClient({ adapter });
 }

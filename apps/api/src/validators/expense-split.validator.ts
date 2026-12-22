@@ -7,7 +7,7 @@ const splitItemSchema = z.object({
 
 export const assignSplitsSchema = z
   .object({
-    splits: z.array(splitItemSchema).min(1),
+    splits: z.array(splitItemSchema).max(100).min(1),
   })
   .refine(
     (data) => {

@@ -31,6 +31,20 @@ export class HouseholdMemberRepository {
     });
   }
 
+  /** Removes the membership and frees the member name it was linked to. */
+  async removeAccess(userId: string, householdId: string): Promise<void> {
+    await prisma.$transaction([
+      prisma.householdMember.deleteMany({ where: { userId, householdId } }),
+      prisma.tenant.updateMany({ where: { userId, householdId }, data: { userId: null } }),
+      // Whoever leaves may know any open link of this household, not only their own.
+      prisma.householdInvite.deleteMany({ where: { householdId } }),
+    ]);
+  }
+
+  async countByHousehold(householdId: string): Promise<number> {
+    return prisma.householdMember.count({ where: { householdId } });
+  }
+
   async updateRole(id: string, role: string): Promise<HouseholdMember> {
     try {
       return await prisma.householdMember.update({

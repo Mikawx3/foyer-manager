@@ -45,3 +45,12 @@ export class InternalError extends AppError {
     super(message, 500, details);
   }
 }
+
+export class TooManyRequestsError extends AppError {
+  readonly retryAfterSeconds: number;
+
+  constructor(retryAfterSeconds: number) {
+    super("Too many attempts. Try again later", 429);
+    this.retryAfterSeconds = retryAfterSeconds;
+  }
+}

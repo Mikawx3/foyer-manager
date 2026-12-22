@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import { NotFoundError } from "../errors/app.errors.js";
-import { assertHouseholdAccess } from "../lib/household-access.js";
+import { assertHouseholdAccess, assertHouseholdMember } from "../lib/household-access.js";
 import { parseOrThrow } from "../lib/validation.js";
 import { categoryRepository } from "../repositories/category.repository.js";
 import { categoryService, type CategoryService } from "../services/category.service.js";
@@ -22,7 +22,7 @@ export class CategoryController {
 
   create = async (c: Context) => {
     const body = parseOrThrow(createCategorySchema, await c.req.json());
-    assertHouseholdAccess(c, body.householdId);
+    assertHouseholdMember(c, body.householdId);
     const category = await this.service.create(body);
     return c.json(category, 201);
   };
@@ -33,7 +33,7 @@ export class CategoryController {
     if (!existing) {
       throw new NotFoundError("Category not found");
     }
-    assertHouseholdAccess(c, existing.householdId);
+    assertHouseholdMember(c, existing.householdId);
     const category = await this.service.delete(id);
     return c.json(category, 200);
   };

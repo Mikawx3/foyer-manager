@@ -7,6 +7,7 @@ const splitItemSchema = z.object({
 
 const participantIdsSchema = z
   .array(z.string().cuid())
+  .max(100)
   .min(1, "At least one participant is required")
   .optional();
 
@@ -39,7 +40,7 @@ const expenseBodyFields = {
   paidByTenantId: z.string().cuid(),
   date: z.string().date(),
   splitMode: z.enum(["default", "custom"]).default("default"),
-  splits: z.array(splitItemSchema).optional(),
+  splits: z.array(splitItemSchema).max(100).optional(),
   participantIds: participantIdsSchema,
 };
 

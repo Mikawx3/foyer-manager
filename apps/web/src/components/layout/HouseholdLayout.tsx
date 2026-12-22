@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { NavLink, Outlet, useNavigate, useParams } from "react-router-dom";
 import { CloudOnly } from "../deployment/CloudOnly.tsx";
 import { useDeploymentMode } from "../../contexts/DeploymentModeContext.tsx";
+import { useHouseholdPermissions } from "../../hooks/useHouseholdPermissions.ts";
 import { getApiErrorMessage, getHousehold, getMe, getTenants } from "../../lib/api.ts";
 import { signOutActiveSession } from "../../lib/auth-storage.ts";
 import {
@@ -37,6 +38,8 @@ export function HouseholdLayout() {
   const { id = "" } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { isCloudMode, googleClientId } = useDeploymentMode();
+  const { canEdit } = useHouseholdPermissions(id);
+  const visibleNavItems = canEdit ? navItems : navItems.filter((item) => item.to !== "income");
   const [visitCount, setVisitCount] = useState(0);
   const [promptDismissed, setPromptDismissed] = useState(false);
   const [firstExpenseJustSaved, setFirstExpenseJustSaved] = useState(false);
@@ -134,7 +137,7 @@ export function HouseholdLayout() {
           )}
           <nav className="flex min-h-0 flex-1 flex-col">
             <div className="flex flex-col gap-1.5">
-              {navItems.map(({ to, labelKey, icon: Icon, end }) => (
+              {visibleNavItems.map(({ to, labelKey, icon: Icon, end }) => (
                 <NavLink
                   key={to}
                   to={`/households/${id}/${to}`}

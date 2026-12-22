@@ -1,6 +1,6 @@
 # Foyer Manager — Project Context
 
-> Last updated: 2026-06-07. This document describes the current state of the application so an AI assistant or developer can continue development without reading the full source tree.
+> Last updated: 2026-12-22 (access and security sections; older sections may lag behind the code). This document describes the current state of the application so an AI assistant or developer can continue development without reading the full source tree.
 
 ---
 
@@ -20,7 +20,7 @@ The application supports two runtime modes controlled by the API environment var
 
 | Mode | Value | Auth | Typical use |
 |------|-------|------|-------------|
-| **Local** | `local` (default when unset or invalid) | None — open API access | Personal/local use, LAN access, rapid development |
+| **Local** | `local` (default when unset; any other value, and Vercel, run in cloud mode) | None — open API access | Personal/local use, LAN access, rapid development |
 | **Cloud** | `cloud` | JWT Bearer on all `/api/*` routes except register/login/config/health | Multi-user hosted deployment with authentication |
 
 The frontend discovers the mode at runtime via `GET /api/config` and adapts routing, auth headers, and UI accordingly. The web app itself is mode-agnostic.
@@ -39,8 +39,8 @@ Start commands: `npm run dev:local` (default `npm run dev`) or `npm run dev:clou
 | Area | Status |
 |------|--------|
 | **Production-ready (MVP)** | Expense CRUD, default/custom splits, balances, settlements, recurring expenses, household wizard, dashboard, i18n (EN/FR), member management, soft delete, solo/shared households, dual deployment mode |
-| **Functional but limited** | Cloud auth (register/login only; one user per household; no invites, password reset, or email verification) |
-| **Not implemented** | Production deployment pipeline, E2E tests, HTTP integration tests (Supertest), lint job in CI, multi-user household sharing |
+| **Functional but limited** | Cloud auth (email/password, Google and guest sign-in, invite links, roles; no password reset or email verification). See `SECURITY.md` |
+| **Not implemented** | Production deployment pipeline, E2E tests, HTTP integration tests (Supertest), lint job in CI |
 | **CI** | Typecheck + unit tests + build on `main` — all passing |
 
 ---
@@ -80,8 +80,9 @@ Start commands: `npm run dev:local` (default `npm run dev`) or `npm run dev:clou
 | Aspect | Local | Cloud |
 |--------|-------|-------|
 | `authMiddleware` | No-op — all requests pass | Requires `Authorization: Bearer <token>` |
-| `assertHouseholdAccess` | No-op | JWT `householdId` must match requested household |
-| `GET /api/households` | Returns all households | Returns only the user's household |
+| `assertHouseholdAccess` | No-op | The user must belong to the household (memberships are read from the database on each request) |
+| `assertHouseholdMember` | No-op | Same, and refuses the `guest` role |
+| `GET /api/households` | Returns all households | Returns only the user's households |
 | `POST /api/households` | Creates freely | `409 Conflict` — household created at registration |
 | API client headers | No `Authorization` | JWT attached; 401 → redirect `/login` |
 | `GET /api/auth/me` | Returns 401 (no auth context) | Returns user profile |
@@ -351,6 +352,9 @@ Only persisted when `splitMode = "custom"`. Default-mode splits are computed dyn
 | 9 | `20260605190000_add_user_owner_tenant` | User→tenant owner link (later removed) |
 | 10 | `20260605200000_unique_recurring_expense_date` | Dedup + unique index on `(recurringExpenseId, date)` |
 | 11 | `20260605210000_remove_user_owner_tenant` | Removed user owner tenant link |
+| … | `20260608…` to `20260923…` | Category slug and colour, incomes, Google sign-in, memberships and invites, guest last seen |
+| 19 | `20261220210000_bank_connections` | Bank connections and imported transactions |
+| 20 | `20261222120000_security_hardening` | Session version, sign-in counters, guest → member fix |
 
 ---
 
@@ -373,13 +377,18 @@ Only persisted when `splitMode = "custom"`. Default-mode splits are computed dyn
 | GET | `/health` | None | Health check | — | `{ status: "ok", service: "foyer-api" }` |
 | GET | `/api/config` | None | Deployment mode | — | `{ deploymentMode: "local" \| "cloud" }` |
 | POST | `/api/auth/register` | None | Register user + create household | `{ email, password (min 8), householdName }` | `201` `{ token, householdId }` |
-| POST | `/api/auth/login` | None | Login | `{ email, password }` | `200` `{ token, householdId }` |
+| POST | `/api/auth/login` | None | Login (429 + `Retry-After` past the limit) | `{ email, password }` | `200` `{ token, householdId }` |
+| POST | `/api/auth/google` | None | Google sign-in | Google ID token | `200` session |
+| POST | `/api/auth/guest-start` | None | Start a household without an account | see `auth.validator.ts` | session |
+| GET | `/api/banking/callback` | None | Bank return: redirects to `/bank/callback`, stores nothing | — | `302` |
 
 ### Auth routes
 
 | Method | Path | Auth Cloud | Description | Request | Response |
 |--------|------|------------|-------------|---------|----------|
 | GET | `/api/auth/me` | JWT | Current user profile | — | `200` `AuthUser`: `{ userId, email, householdId, household }` |
+| POST | `/api/auth/sign-out-everywhere` | JWT | End every session of the user | — | see `auth.controller.ts` |
+| POST | `/api/banking/complete` | JWT | Finish a bank connection started by the same user | `{ state?, code?, error? }` | outcome |
 
 ---
 
@@ -650,7 +659,6 @@ Only persisted when `splitMode = "custom"`. Default-mode splits are computed dyn
 | Issue | Detail |
 |-------|--------|
 | `/api/auth/me` in local mode | Returns 401 — no auth context populated |
-| Cloud: one user per household | No invite/join flow; register creates isolated household |
 | Recurring generation requires category | Expenses cannot be auto-generated without `category` set |
 | Archived members in balances | Included by default (`includeArchived: true`) in balance API |
 | No password reset / email verification | Auth is minimal |

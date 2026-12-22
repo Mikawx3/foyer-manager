@@ -1,5 +1,6 @@
 import type { Context } from "hono";
 import { assertHouseholdAccess, assertHouseholdAdmin, currentUserId } from "../lib/household-access.js";
+import { withoutEmail } from "../lib/mappers.js";
 import { parseOrThrow } from "../lib/validation.js";
 import { tenantService, type TenantService } from "../services/tenant.service.js";
 import {
@@ -13,20 +14,20 @@ export class TenantController {
 
   list = async (c: Context) => {
     const query = parseOrThrow(listTenantsQuerySchema, c.req.query());
-    assertHouseholdAccess(c, query.householdId);
+    const role = assertHouseholdAccess(c, query.householdId);
     const tenants = await this.service.listByHousehold(
       query.householdId,
       { includeArchived: query.includeArchived },
       currentUserId(c),
     );
-    return c.json(tenants, 200);
+    return c.json(role === "guest" ? tenants.map(withoutEmail) : tenants, 200);
   };
 
   get = async (c: Context) => {
     const { id } = parseOrThrow(tenantIdParamSchema, c.req.param());
     const tenant = await this.service.getById(id, currentUserId(c));
-    assertHouseholdAccess(c, tenant.householdId);
-    return c.json(tenant, 200);
+    const role = assertHouseholdAccess(c, tenant.householdId);
+    return c.json(role === "guest" ? withoutEmail(tenant) : tenant, 200);
   };
 
   create = async (c: Context) => {

@@ -5,6 +5,10 @@ import { handlePrismaError } from "../lib/prisma-errors.js";
 import { DEFAULT_CATEGORIES } from "../lib/default-categories.js";
 import { categoryRepository } from "./category.repository.js";
 
+function takeOverByGoogle(googleSub: string) {
+  return { googleSub, password: null, sessionVersion: { increment: 1 } };
+}
+
 export class UserRepository {
   async findByEmail(email: string): Promise<User | null> {
     return prisma.user.findFirst({
@@ -45,6 +49,7 @@ export class UserRepository {
           email,
           password: passwordHash,
           isGuest: false,
+          sessionVersion: { increment: 1 },
         },
       });
     } catch (error) {
@@ -54,14 +59,22 @@ export class UserRepository {
 
   async promoteGuestWithGoogle(id: string, email: string, googleSub: string): Promise<User> {
     try {
-      return await prisma.user.update({
-        where: { id },
-        data: {
-          email,
-          googleSub,
-          password: null,
-          isGuest: false,
-        },
+      return await prisma.$transaction(async (tx) => {
+        // An account is a member, not a guest, as with the email form.
+        await tx.householdMember.updateMany({
+          where: { userId: id, role: "guest" },
+          data: { role: "member" },
+        });
+        return tx.user.update({
+          where: { id },
+          data: {
+            email,
+            googleSub,
+            password: null,
+            isGuest: false,
+            sessionVersion: { increment: 1 },
+          },
+        });
       });
     } catch (error) {
       handlePrismaError(error);
@@ -89,7 +102,10 @@ export class UserRepository {
         if (!existing) {
           await tx.householdMember.update({
             where: { id: membership.id },
-            data: { userId: accountUserId },
+            data: {
+              userId: accountUserId,
+              role: membership.role === "guest" ? "member" : membership.role,
+            },
           });
           continue;
         }
@@ -115,17 +131,18 @@ export class UserRepository {
         }
       }
 
+      if (!account.googleSub) {
+        await tx.user.update({
+          where: { id: accountUserId },
+          data: takeOverByGoogle(googleSub),
+        });
+        await tx.householdInvite.deleteMany({ where: { createdById: accountUserId } });
+      }
+
       await tx.householdInvite.updateMany({
         where: { createdById: guestId },
         data: { createdById: accountUserId },
       });
-
-      if (!account.googleSub) {
-        await tx.user.update({
-          where: { id: accountUserId },
-          data: { googleSub },
-        });
-      }
 
       await tx.user.delete({ where: { id: guestId } });
     });
@@ -141,6 +158,14 @@ export class UserRepository {
         isGuest: true,
         memberships: { none: {} },
       },
+    });
+  }
+
+  /** Signs the user out on every device. */
+  async endSessions(id: string): Promise<void> {
+    await prisma.user.update({
+      where: { id },
+      data: { sessionVersion: { increment: 1 } },
     });
   }
 
@@ -174,11 +199,16 @@ export class UserRepository {
     }
   }
 
+  /**
+   * Links Google to an account created with a password. Nobody proved they owned the
+   * email then, and Google just did: the password, the sessions and the invite links
+   * from before stop working.
+   */
   async linkGoogleSub(id: string, googleSub: string): Promise<User> {
     try {
-      return await prisma.user.update({
-        where: { id },
-        data: { googleSub },
+      return await prisma.$transaction(async (tx) => {
+        await tx.householdInvite.deleteMany({ where: { createdById: id } });
+        return tx.user.update({ where: { id }, data: takeOverByGoogle(googleSub) });
       });
     } catch (error) {
       handlePrismaError(error);

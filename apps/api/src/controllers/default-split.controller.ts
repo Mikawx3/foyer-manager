@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import { assertHouseholdAccess } from "../lib/household-access.js";
+import { assertHouseholdAccess, assertHouseholdMember } from "../lib/household-access.js";
 import { parseOrThrow } from "../lib/validation.js";
 import {
   defaultSplitService,
@@ -24,7 +24,7 @@ export class DefaultSplitController {
 
   setRules = async (c: Context) => {
     const { id } = parseOrThrow(householdIdParamSchema, c.req.param());
-    assertHouseholdAccess(c, id);
+    assertHouseholdMember(c, id);
     const body = parseOrThrow(setDefaultSplitsSchema, await c.req.json());
     const rules = await this.service.setRules(id, body);
     return c.json(rules, 200);
@@ -40,7 +40,7 @@ export class DefaultSplitController {
 
   deleteCategoryRules = async (c: Context) => {
     const { id } = parseOrThrow(householdIdParamSchema, c.req.param());
-    assertHouseholdAccess(c, id);
+    assertHouseholdMember(c, id);
     const { categoryId } = parseOrThrow(deleteDefaultSplitsQuerySchema, c.req.query());
     await this.service.deleteCategoryRules(id, categoryId);
     return c.body(null, 204);

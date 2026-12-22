@@ -1,5 +1,12 @@
 import type {
   AppConfig,
+  BankConnection,
+  BankInstitution,
+  BankSyncResult,
+  BankTransaction,
+  BankTransactionStatus,
+  StartBankConnectionPayload,
+  StartBankConnectionResponse,
   AuthResponse,
   AuthUser,
   Category,
@@ -18,6 +25,9 @@ import type {
   HouseholdDeletionPreview,
   HouseholdInviteCreated,
   HouseholdInvitePreview,
+  HouseholdOpenInvite,
+  CompleteBankConnectionPayload,
+  CompleteBankConnectionResponse,
   AcceptInviteResponse,
   Income,
   IncomeStats,
@@ -97,6 +107,11 @@ api.interceptors.response.use(
 );
 
 export function getApiErrorMessage(error: unknown): string {
+  if (isAxiosError(error) && error.response?.status === 429) {
+    const seconds = Number(error.response.headers["retry-after"]);
+    const minutes = Number.isFinite(seconds) ? Math.max(1, Math.ceil(seconds / 60)) : 15;
+    return i18n.t("errors:tooManyAttempts", { count: minutes });
+  }
   if (isAxiosError(error) && error.response?.data) {
     const data = error.response.data as ApiErrorBody;
     if (typeof data.error === "string") {
@@ -159,6 +174,11 @@ export async function getMe(): Promise<AuthUser> {
   return data;
 }
 
+/** Ends every session of this account, this browser included. */
+export async function signOutEverywhere(): Promise<void> {
+  await api.post("/auth/sign-out-everywhere");
+}
+
 export async function getHouseholds(): Promise<Household[]> {
   const { data } = await api.get<Household[]>("/households");
   return data;
@@ -178,6 +198,19 @@ export async function upgradeGuestAccount(
     input,
   );
   return data;
+}
+
+export async function removeHouseholdAccess(householdId: string, userId: string): Promise<void> {
+  await api.delete(`/households/${householdId}/access/${userId}`);
+}
+
+export async function getHouseholdInvites(householdId: string): Promise<HouseholdOpenInvite[]> {
+  const { data } = await api.get<HouseholdOpenInvite[]>(`/households/${householdId}/invites`);
+  return data;
+}
+
+export async function cancelHouseholdInvite(householdId: string, inviteId: string): Promise<void> {
+  await api.delete(`/households/${householdId}/invites/${inviteId}`);
 }
 
 export async function createHouseholdInvite(householdId: string): Promise<HouseholdInviteCreated> {
@@ -647,4 +680,73 @@ export async function getExpenseStats(
     params: { month, participantScope },
   });
   return data;
+}
+
+export async function getBankInstitutions(
+  householdId: string,
+  country = "FR",
+): Promise<BankInstitution[]> {
+  const { data } = await api.get<BankInstitution[]>(`/households/${householdId}/bank/institutions`, {
+    params: { country },
+  });
+  return data;
+}
+
+export async function getBankConnections(householdId: string): Promise<BankConnection[]> {
+  const { data } = await api.get<BankConnection[]>(`/households/${householdId}/bank/connections`);
+  return data;
+}
+
+export async function startBankConnection(
+  householdId: string,
+  input: StartBankConnectionPayload & { language?: "fr" | "en" },
+): Promise<StartBankConnectionResponse> {
+  const { data } = await api.post<StartBankConnectionResponse>(
+    `/households/${householdId}/bank/connections`,
+    input,
+  );
+  return data;
+}
+
+/** Last step after the bank: only works for the account that started the connection. */
+export async function completeBankConnection(
+  input: CompleteBankConnectionPayload,
+): Promise<CompleteBankConnectionResponse> {
+  const { data } = await api.post<CompleteBankConnectionResponse>("/banking/complete", input);
+  return data;
+}
+
+export async function deleteBankConnection(householdId: string, connectionId: string): Promise<void> {
+  await api.delete(`/households/${householdId}/bank/connections/${connectionId}`);
+}
+
+export async function syncBank(householdId: string): Promise<BankSyncResult> {
+  const { data } = await api.post<BankSyncResult>(`/households/${householdId}/bank/sync`);
+  return data;
+}
+
+export async function getBankTransactions(
+  householdId: string,
+  status: BankTransactionStatus = "pending",
+): Promise<BankTransaction[]> {
+  const { data } = await api.get<BankTransaction[]>(`/households/${householdId}/bank/transactions`, {
+    params: { status },
+  });
+  return data;
+}
+
+export async function importBankTransaction(
+  householdId: string,
+  transactionId: string,
+  input: CreateExpensePayload,
+): Promise<Expense> {
+  const { data } = await api.post<Expense>(
+    `/households/${householdId}/bank/transactions/${transactionId}/import`,
+    input,
+  );
+  return data;
+}
+
+export async function ignoreBankTransaction(householdId: string, transactionId: string): Promise<void> {
+  await api.post(`/households/${householdId}/bank/transactions/${transactionId}/ignore`);
 }

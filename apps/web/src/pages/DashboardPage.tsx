@@ -31,6 +31,7 @@ import { CategoryBadge } from "../components/ui/CategoryBadge.tsx";
 import { ErrorMessage } from "../components/ui/ErrorMessage.tsx";
 import { ListSkeleton } from "../components/ui/Skeleton.tsx";
 import { useFormat } from "../hooks/useFormat.ts";
+import { useHouseholdPermissions } from "../hooks/useHouseholdPermissions.ts";
 import {
   createSettlement,
   getApiErrorMessage,
@@ -106,6 +107,8 @@ export function DashboardPage() {
   const { t: tCategories } = useTranslation("categories");
   const { locale, formatCurrency, formatDate, formatSignedCurrency } = useFormat();
 
+  const { canEdit } = useHouseholdPermissions(householdId);
+
   const [month, setMonth] = useState(currentMonthValue);
 
   const currencyTooltipFormatter = (value: unknown): string => {
@@ -145,7 +148,7 @@ export function DashboardPage() {
   const incomeStatsQuery = useQuery({
     queryKey: queryKeys.incomeStats(householdId, month),
     queryFn: () => getIncomeStats(householdId, month),
-    enabled: Boolean(householdId),
+    enabled: Boolean(householdId) && canEdit,
   });
 
   const recentExpensesQuery = useQuery({
@@ -192,7 +195,9 @@ export function DashboardPage() {
 
   const refetchAll = () => {
     void expenseStatsQuery.refetch();
-    void incomeStatsQuery.refetch();
+    if (canEdit) {
+      void incomeStatsQuery.refetch();
+    }
     void recentExpensesQuery.refetch();
     void balancesQuery.refetch();
     void categoriesQuery.refetch();
@@ -344,23 +349,27 @@ export function DashboardPage() {
         </>
       )}
 
-      {!isLoading && expenseStats && incomeStats && balanceKpis && (
+      {!isLoading && expenseStats && (incomeStats || !canEdit) && balanceKpis && (
         <>
           <section className={kpiGridClass}>
-            <div className={kpiItemClass}>
-              <KpiCard
-                title={t("incomeThisMonth")}
-                value={formatCurrency(incomeStats.totalIncome)}
-                valueClassName="text-positive"
-              />
-            </div>
-            <div className={kpiItemClass}>
-              <KpiCard
-                title={t("remainingBudget")}
-                value={formatCurrency(incomeStats.remainingBudget)}
-                valueClassName={remainingClass}
-              />
-            </div>
+            {incomeStats && (
+              <>
+                <div className={kpiItemClass}>
+                  <KpiCard
+                    title={t("incomeThisMonth")}
+                    value={formatCurrency(incomeStats.totalIncome)}
+                    valueClassName="text-positive"
+                  />
+                </div>
+                <div className={kpiItemClass}>
+                  <KpiCard
+                    title={t("remainingBudget")}
+                    value={formatCurrency(incomeStats.remainingBudget)}
+                    valueClassName={remainingClass}
+                  />
+                </div>
+              </>
+            )}
             <div className={kpiItemClass}>
               <KpiCard
                 title={t("totalThisMonth")}
@@ -501,6 +510,7 @@ export function DashboardPage() {
                           amount: formatCurrency(suggestion.amount),
                         })}
                       </span>
+                      {canEdit && (
                       <button
                         type="button"
                         className={`${btnPrimary} w-full sm:w-auto`}
@@ -516,6 +526,7 @@ export function DashboardPage() {
                       >
                         {tCommon("markAsPaid")}
                       </button>
+                      )}
                     </li>
                   );
                 })}
@@ -555,7 +566,8 @@ export function DashboardPage() {
                       <li key={expense.id} className="border-b border-border last:border-b-0">
                         <button
                           type="button"
-                          className="w-full px-4 py-3 text-left transition active:bg-stone-100"
+                          className="w-full px-4 py-3 text-left transition enabled:active:bg-stone-100"
+                          disabled={!canEdit}
                           onClick={() => setEditingExpense(expense)}
                         >
                           <div className="flex items-start justify-between gap-3">
@@ -596,8 +608,10 @@ export function DashboardPage() {
                         return (
                           <tr
                             key={expense.id}
-                            className="cursor-pointer transition hover:bg-bg active:bg-stone-100"
-                            onClick={() => setEditingExpense(expense)}
+                            className={
+                              canEdit ? "cursor-pointer transition hover:bg-bg active:bg-stone-100" : ""
+                            }
+                            onClick={canEdit ? () => setEditingExpense(expense) : undefined}
                           >
                             <td className="px-3 py-2.5 font-medium text-stone-900">
                               {expense.description}

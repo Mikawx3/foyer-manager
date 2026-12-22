@@ -16,6 +16,19 @@ export class HouseholdInviteRepository {
     }
   }
 
+  async listOpen(householdId: string, now: Date): Promise<HouseholdInvite[]> {
+    return prisma.householdInvite.findMany({
+      where: { householdId, expiresAt: { gt: now } },
+      orderBy: { createdAt: "desc" },
+    });
+  }
+
+  /** False when the link is unknown in this household. */
+  async delete(id: string, householdId: string): Promise<boolean> {
+    const result = await prisma.householdInvite.deleteMany({ where: { id, householdId } });
+    return result.count === 1;
+  }
+
   async findByToken(token: string): Promise<HouseholdInvite | null> {
     return prisma.householdInvite.findUnique({ where: { token } });
   }

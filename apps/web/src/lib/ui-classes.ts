@@ -23,6 +23,9 @@ export const btnPrimary =
 export const btnSecondary =
   "inline-flex min-h-11 items-center justify-center text-base font-medium text-primary hover:text-primary-hover active:scale-[0.98] active:opacity-80 disabled:opacity-50 md:text-sm";
 
+export const btnDangerText =
+  "inline-flex min-h-11 items-center justify-center text-base font-medium text-negative hover:opacity-80 active:scale-[0.98] disabled:opacity-50 md:text-sm";
+
 export const iconBtn =
   "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-stone-500 transition hover:bg-stone-100 hover:text-stone-900 active:bg-stone-200 active:scale-[0.97]";
 

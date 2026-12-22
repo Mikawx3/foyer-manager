@@ -109,6 +109,8 @@ export interface AuthUser {
   userId: string;
   email: string;
   isGuest: boolean;
+  /** This account may connect a bank (operator allow list). */
+  bankingAllowed: boolean;
   householdId: string | null;
   household: Household | null;
   memberships: HouseholdMembershipSummary[];
@@ -143,7 +145,29 @@ export interface HouseholdAccessMember {
   name: string;
   role: HouseholdRole;
   isGuest: boolean;
+  /** Null for guests, and when the reader is a guest. */
   email: string | null;
+  joinedAt: string;
+  /** Last visit, for guests only. */
+  lastSeenAt: string | null;
+}
+
+export interface CompleteBankConnectionPayload {
+  state?: string;
+  code?: string;
+  error?: string;
+}
+
+export interface CompleteBankConnectionResponse {
+  householdId: string | null;
+  outcome: "connected" | "cancelled" | "failed";
+}
+
+/** An invite link that still works. The link itself is only shown when it is created. */
+export interface HouseholdOpenInvite {
+  id: string;
+  createdAt: string;
+  expiresAt: string;
 }
 
 export type DeploymentMode = "local" | "cloud";
@@ -151,6 +175,8 @@ export type DeploymentMode = "local" | "cloud";
 export interface AppConfig {
   deploymentMode: DeploymentMode;
   googleClientId: string | null;
+  /** True when bank connections (Enable Banking) are configured on this server. */
+  bankingEnabled: boolean;
 }
 
 export interface CreateTenantPayload {
@@ -471,3 +497,73 @@ export interface GrowthStats {
   totals: GrowthTotals;
   daily: GrowthDay[];
 }
+
+/** A bank the user can connect through open banking (PSD2). */
+export interface BankInstitution {
+  name: string;
+  country: string;
+  logo: string | null;
+}
+
+export type BankConnectionStatus = "pending" | "active" | "expired" | "revoked" | "error";
+
+export interface BankAccountSummary {
+  id: string;
+  name: string | null;
+  currency: string;
+}
+
+export interface BankConnection {
+  id: string;
+  householdId: string;
+  aspspName: string;
+  aspspCountry: string;
+  status: BankConnectionStatus;
+  validUntil: string | null;
+  lastSyncedAt: string | null;
+  lastError: string | null;
+  createdAt: string;
+  accounts: BankAccountSummary[];
+}
+
+export interface StartBankConnectionPayload {
+  aspspName: string;
+  country: string;
+}
+
+export interface StartBankConnectionResponse {
+  url: string;
+}
+
+export interface BankSyncResult {
+  connections: number;
+  newTransactions: number;
+}
+
+export type BankTransactionStatus = "pending" | "imported" | "ignored";
+
+/** An expense already in the household that looks like this bank line. */
+export interface BankTransactionMatch {
+  expenseId: string;
+  description: string;
+  date: string;
+  amount: number;
+}
+
+export interface BankTransaction {
+  id: string;
+  householdId: string;
+  connectionId: string;
+  aspspName: string;
+  amount: number;
+  currency: string;
+  label: string;
+  bookingDate: string;
+  status: BankTransactionStatus;
+  expenseId: string | null;
+  /** Member linked to the account owner, to prefill "paid by". */
+  ownerTenantId: string | null;
+  possibleMatch: BankTransactionMatch | null;
+}
+
+export type ImportBankTransactionPayload = CreateExpensePayload;

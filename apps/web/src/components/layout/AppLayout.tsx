@@ -14,8 +14,13 @@ export function AppLayout() {
     .reverse()
     .map((match) => readRouteTitle(match.handle))
     .find((title) => title !== null);
-  const { t } = useTranslation(routeTitle?.titleNs ?? "common");
-  useDocumentTitle(routeTitle ? formatDocumentTitle(t(routeTitle.titleKey)) : getAppName());
+  const { t } = useTranslation();
+  // The namespace changes with the page: passing it to the hook would keep the previous page's one.
+  useDocumentTitle(
+    routeTitle
+      ? formatDocumentTitle(t(routeTitle.titleKey, { ns: routeTitle.titleNs }))
+      : getAppName(),
+  );
   useNoIndex();
 
   return (

@@ -118,6 +118,7 @@ export class ExpenseService {
       input.householdId,
       "Payer tenant not found in this household",
     );
+    await this.assertSharesInHousehold(input, input.householdId);
 
     const expense = await this.expenses.create({
       amount: input.amount,
@@ -149,6 +150,7 @@ export class ExpenseService {
       existing.householdId,
       "Payer tenant not found in this household",
     );
+    await this.assertSharesInHousehold(input, existing.householdId);
 
     const expense = await this.expenses.updateById(id, {
       amount: input.amount,
@@ -450,14 +452,6 @@ export class ExpenseService {
       throw new ValidationError("Participant ids must be unique");
     }
 
-    for (const participantId of participantIds) {
-      await this.assertTenantInHousehold(
-        participantId,
-        input.householdId,
-        "Participant not found in this household",
-      );
-    }
-
     const allIncluded =
       participantIds.length === allTenantIds.length &&
       allTenantIds.every((tenantId) => uniqueParticipants.has(tenantId));
@@ -482,6 +476,27 @@ export class ExpenseService {
     const redistributed = redistributeSplitsToItems(participantIds, baseRules);
     await this.expenses.updateSplitMode(expense.id, "custom");
     await this.applyPercentagesToExpense(expense, redistributed);
+  }
+
+  /** Checked before anything is written: a share must never point at another household's member. */
+  private async assertSharesInHousehold(
+    input: Pick<CreateExpenseInput, "splits" | "participantIds">,
+    householdId: string,
+  ): Promise<void> {
+    for (const participantId of input.participantIds ?? []) {
+      await this.assertTenantInHousehold(
+        participantId,
+        householdId,
+        "Participant not found in this household",
+      );
+    }
+    for (const split of input.splits ?? []) {
+      await this.assertTenantInHousehold(
+        split.tenantId,
+        householdId,
+        "Split tenant not found in this household",
+      );
+    }
   }
 
   private async applyPercentagesToExpense(

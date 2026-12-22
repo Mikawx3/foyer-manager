@@ -4,6 +4,7 @@ import { AuthService } from "./auth.service.js";
 import type { HouseholdMemberRepository } from "../repositories/household-member.repository.js";
 import type { UserRepository } from "../repositories/user.repository.js";
 import { ConflictError, UnauthorizedError } from "../errors/app.errors.js";
+import { signToken } from "../lib/jwt.js";
 import { logProductEvent } from "../lib/product-event.js";
 
 vi.mock("../lib/jwt.js", () => ({
@@ -20,6 +21,7 @@ const userFixture = {
   password: "hashed",
   googleSub: null,
   isGuest: false,
+  sessionVersion: 0,
   createdAt: new Date(),
 };
 
@@ -142,6 +144,26 @@ describe("AuthService", () => {
     ).rejects.toBeInstanceOf(UnauthorizedError);
   });
 
+  it("login gives the same answer for unknown, Google-only and wrong-password accounts", async () => {
+    const messages: string[] = [];
+    for (const user of [
+      null,
+      { ...userFixture, password: null, googleSub: "google-sub" },
+      { ...userFixture, password: await bcrypt.hash("secret123", 4) },
+    ]) {
+      vi.mocked(mockUsers.findByEmail).mockResolvedValue(user as never);
+      const compare = vi.spyOn(bcrypt, "compare");
+      await service
+        .login({ email: "alice@example.com", password: "wrong" })
+        .catch((error: Error) => messages.push(error.message));
+      // A hash is always checked, so the response time says nothing either.
+      expect(compare).toHaveBeenCalledOnce();
+      compare.mockRestore();
+    }
+    expect(messages).toHaveLength(3);
+    expect(new Set(messages).size).toBe(1);
+  });
+
   it("login rejects a Google-only account", async () => {
     vi.mocked(mockUsers.findByEmail).mockResolvedValue({
       ...userFixture,
@@ -190,12 +212,15 @@ describe("AuthService", () => {
     vi.mocked(mockUsers.findByEmail).mockResolvedValue(userFixture);
     vi.mocked(mockUsers.linkGoogleSub).mockResolvedValue({
       ...userFixture,
+      password: null,
       googleSub: "google-sub",
+      sessionVersion: 1,
     });
 
     const result = await service.loginWithGoogle({ idToken: "token" });
 
     expect(mockUsers.linkGoogleSub).toHaveBeenCalledWith("user-1", "google-sub");
+    expect(signToken).toHaveBeenLastCalledWith({ userId: "user-1", sessionVersion: 1 });
     expect(mockUsers.findByEmail).toHaveBeenCalledWith("alice@example.com");
     expect(result.isNewAccount).toBe(false);
   });

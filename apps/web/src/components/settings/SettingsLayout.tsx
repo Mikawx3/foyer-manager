@@ -1,5 +1,7 @@
 import { useTranslation } from "react-i18next";
-import { NavLink, Outlet, useParams } from "react-router-dom";
+import { Navigate, NavLink, Outlet, useLocation, useParams } from "react-router-dom";
+import { useDeploymentMode } from "../../contexts/DeploymentModeContext.tsx";
+import { useHouseholdPermissions } from "../../hooks/useHouseholdPermissions.ts";
 import { pageTitle } from "../../lib/ui-classes.ts";
 
 const settingsSubNavClass = ({ isActive }: { isActive: boolean }) =>
@@ -14,6 +16,15 @@ export function SettingsLayout() {
   const { t: tNav } = useTranslation("nav");
   const { id = "" } = useParams<{ id: string }>();
   const basePath = `/households/${id}/settings`;
+  const membersPath = `${basePath}/members`;
+  const { pathname } = useLocation();
+  const { bankingEnabled } = useDeploymentMode();
+  const { canEdit, canUseBank } = useHouseholdPermissions(id);
+
+  // An invited guest can see who is in the household, and change nothing.
+  if (!canEdit && pathname.replace(/\/$/, "") !== membersPath) {
+    return <Navigate to={membersPath} replace />;
+  }
 
   return (
     <div className="space-y-6">
@@ -22,15 +33,24 @@ export function SettingsLayout() {
         className="-mb-px flex gap-6 overflow-x-auto border-b border-border [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         aria-label={tNav("settingsSections")}
       >
-        <NavLink to={basePath} end className={settingsSubNavClass}>
-          {tNav("general")}
+        {canEdit && (
+          <NavLink to={basePath} end className={settingsSubNavClass}>
+            {tNav("general")}
+          </NavLink>
+        )}
+        <NavLink to={membersPath} className={settingsSubNavClass}>
+          {canEdit ? tNav("manageMembers") : tNav("members")}
         </NavLink>
-        <NavLink to={`${basePath}/members`} className={settingsSubNavClass}>
-          {tNav("manageMembers")}
-        </NavLink>
-        <NavLink to={`${basePath}/categories`} className={settingsSubNavClass}>
-          {tNav("categories")}
-        </NavLink>
+        {canEdit && (
+          <NavLink to={`${basePath}/categories`} className={settingsSubNavClass}>
+            {tNav("categories")}
+          </NavLink>
+        )}
+        {bankingEnabled && canUseBank && (
+          <NavLink to={`${basePath}/bank`} className={settingsSubNavClass}>
+            {tNav("bank")}
+          </NavLink>
+        )}
       </nav>
       <Outlet />
     </div>
