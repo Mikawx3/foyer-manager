@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import type { Category, RecurringExpense, Tenant } from "@foyer/types";
+import type { Category, RecurringExpense, RecurringFrequency, Tenant } from "@foyer/types";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { useForm, Controller } from "react-hook-form";
@@ -8,6 +8,7 @@ import { ExpenseParticipantSplits, isCustomSplitValid } from "../expenses/Expens
 import { resolveDefaultSplits } from "../../lib/api.ts";
 import { getCategoryDisplayName } from "../../lib/category-label.ts";
 import { queryKeys } from "../../lib/query-keys.ts";
+import { nextOccurrence, type RecurringPrefill } from "../../lib/recurring-prefill.ts";
 import { redistributeSplits } from "../../lib/redistribute-splits.ts";
 import { equalSplitPercentages } from "../../lib/split-percentages.ts";
 import { safePercentage } from "../../lib/smart-percentages.ts";
@@ -26,6 +27,8 @@ interface RecurringExpenseFormProps {
   onSubmit: (data: CreateRecurringExpenseForm) => void;
   isPending: boolean;
   initialRecurring?: RecurringExpense;
+  /** Starts a new rule from a recorded expense: the first due date follows the frequency. */
+  prefill?: RecurringPrefill;
   submitLabel?: string;
 }
 
@@ -38,6 +41,7 @@ export function RecurringExpenseForm({
   onSubmit,
   isPending,
   initialRecurring,
+  prefill,
   submitLabel,
 }: RecurringExpenseFormProps) {
   const { t } = useTranslation("recurring");
@@ -64,13 +68,13 @@ export function RecurringExpenseForm({
         })),
       }
     : {
-        title: "",
-        amount: Number.NaN,
-        category: "",
-        paidById: "",
+        title: prefill?.title ?? "",
+        amount: prefill?.amount ?? Number.NaN,
+        category: prefill?.category ?? "",
+        paidById: prefill?.paidById ?? "",
         frequency: "monthly",
-        startDate: today,
-        splits: [],
+        startDate: prefill ? nextOccurrence(prefill.paidOn, "monthly", today) : today,
+        splits: prefill?.splits ?? [],
       };
 
   const {
@@ -80,7 +84,7 @@ export function RecurringExpenseForm({
     setValue,
     watch,
     control,
-    formState: { errors },
+    formState: { errors, dirtyFields },
   } = useForm<CreateRecurringExpenseForm>({
     resolver: zodResolver(schema),
     defaultValues,
@@ -89,10 +93,12 @@ export function RecurringExpenseForm({
   const [selectedParticipantIds, setSelectedParticipantIds] = useState<string[]>(
     isEdit
       ? (initialRecurring.splits.map((split) => split.tenantId) ?? allTenantIds)
-      : allTenantIds,
+      : prefill && prefill.splits.length > 0
+        ? prefill.splits.map((split) => split.tenantId)
+        : allTenantIds,
   );
   const [useAutoSplit, setUseAutoSplit] = useState(
-    isEdit ? initialRecurring.splits.length === 0 : false,
+    isEdit ? initialRecurring.splits.length === 0 : prefill?.splits.length === 0,
   );
 
   const amount = watch("amount") ?? 0;
@@ -211,7 +217,7 @@ export function RecurringExpenseForm({
 
   const submit = handleSubmit((data) => {
     onSubmit(buildPayload(data));
-    if (!isEdit) {
+    if (!isEdit && !prefill) {
       reset({
         title: "",
         amount: Number.NaN,
@@ -273,7 +279,16 @@ export function RecurringExpenseForm({
         </select>
       </FormField>
       <FormField label={tCommon("frequency")} error={errors.frequency?.message}>
-        <select className={selectClassName} {...register("frequency")}>
+        <select
+          className={selectClassName}
+          {...register("frequency", {
+            onChange: (event: { target: { value: RecurringFrequency } }) => {
+              if (prefill && !dirtyFields.startDate) {
+                setValue("startDate", nextOccurrence(prefill.paidOn, event.target.value, today));
+              }
+            },
+          })}
+        >
           {frequencyValues.map((value) => (
             <option key={value} value={value}>
               {tCommon(value)}
@@ -281,7 +296,7 @@ export function RecurringExpenseForm({
           ))}
         </select>
       </FormField>
-      <FormField label={tCommon("startDate")} error={errors.startDate?.message}>
+      <FormField label={prefill ? t("tableNextDue") : tCommon("startDate")} error={errors.startDate?.message}>
         <input className={inputClassName} type="date" {...register("startDate")} />
       </FormField>
 

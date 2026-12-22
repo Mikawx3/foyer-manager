@@ -188,7 +188,7 @@ export class RecurringExpenseService {
     const expense = await this.generateExpenseFromRecord(record);
     await this.recurring.updateNextDueDate(
       record.id,
-      getNextDueDate(record.nextDueDate, record.frequency as RecurringFrequency),
+      getNextDueDate(record.nextDueDate, record.frequency as RecurringFrequency, record.startDate),
     );
     return expense;
   }
@@ -207,7 +207,7 @@ export class RecurringExpenseService {
       if (existing) {
         await this.recurring.updateNextDueDate(
           record.id,
-          getNextDueDate(record.nextDueDate, record.frequency as RecurringFrequency),
+          getNextDueDate(record.nextDueDate, record.frequency as RecurringFrequency, record.startDate),
         );
         continue;
       }
@@ -216,7 +216,7 @@ export class RecurringExpenseService {
       generated.push(expense);
       await this.recurring.updateNextDueDate(
         record.id,
-        getNextDueDate(record.nextDueDate, record.frequency as RecurringFrequency),
+        getNextDueDate(record.nextDueDate, record.frequency as RecurringFrequency, record.startDate),
       );
     }
 

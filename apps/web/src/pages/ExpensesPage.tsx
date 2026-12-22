@@ -1,12 +1,13 @@
 import type { Category, Expense, ExpenseSplit, Tenant } from "@foyer/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, Pencil, Plus, Trash2 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Download, Pencil, Plus, Repeat, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { BankInboxSection } from "../components/expenses/BankInboxSection.tsx";
 import { ExpenseEditModal } from "../components/expenses/ExpenseEditModal.tsx";
+import { MakeRecurringModal } from "../components/expenses/MakeRecurringModal.tsx";
 import { ParticipantScopeToggle } from "../components/expenses/ParticipantScopeToggle.tsx";
 import { RecurringExpensesSection } from "../components/expenses/RecurringExpensesSection.tsx";
 import { ChartSkeleton } from "../components/dashboard/ChartSkeleton.tsx";
@@ -103,12 +104,14 @@ function ExpenseSplits({
   tenants,
   expenseFilters,
   canEdit,
+  recurringAction,
 }: {
   expense: Expense;
   householdId: string;
   tenants: Tenant[];
   expenseFilters: ExpenseListFilters;
   canEdit: boolean;
+  recurringAction: ReactNode;
 }) {
   const expenseId = expense.id;
   const [expanded, setExpanded] = useState(false);
@@ -176,7 +179,7 @@ function ExpenseSplits({
 
   return (
     <div className="mt-3 border-t border-border pt-3">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <button
           type="button"
           onClick={() => setExpanded((value) => !value)}
@@ -195,6 +198,7 @@ function ExpenseSplits({
             {resetMutation.isPending ? tCommon("resetting") : t("resetToDefault")}
           </button>
         )}
+        {recurringAction}
       </div>
       {resetMutation.isError && (
         <p className={`mt-2 ${inlineError}`}>{getApiErrorMessage(resetMutation.error)}</p>
@@ -253,6 +257,7 @@ export function ExpensesPage() {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
+  const [recurringSource, setRecurringSource] = useState<Expense | null>(null);
   const [pendingDelete, setPendingDelete] = useState<{ id: string; description: string } | null>(
     null,
   );
@@ -690,6 +695,22 @@ export function ExpensesPage() {
                 {expenseList.map((expense) => {
                   const category = categoryById.get(expense.categoryId);
                   const paidByName = tenantNameById.get(expense.paidByTenantId) ?? tCommon("dash");
+                  const recurringAction = expense.recurringExpenseId ? (
+                    <span className="inline-flex items-center gap-1.5 text-sm text-stone-500">
+                      <Repeat className="h-3.5 w-3.5" strokeWidth={2} aria-hidden />
+                      {tRecurring("isRecurring")}
+                    </span>
+                  ) : canEdit && canAddExpense ? (
+                    <button
+                      type="button"
+                      className={`${btnSecondary} gap-1.5`}
+                      aria-label={tRecurring("makeRecurringFor", { name: expense.description })}
+                      onClick={() => setRecurringSource(expense)}
+                    >
+                      <Repeat className="h-3.5 w-3.5" strokeWidth={2} aria-hidden />
+                      {tRecurring("makeRecurring")}
+                    </button>
+                  ) : null;
                   return (
                     <li key={expense.id} className={card}>
                       <div className="flex items-start justify-between gap-3">
@@ -749,7 +770,11 @@ export function ExpensesPage() {
                           tenants={tenantsQuery.data}
                           expenseFilters={expenseFilters}
                           canEdit={canEdit}
+                          recurringAction={recurringAction}
                         />
+                      )}
+                      {isSolo && recurringAction && (
+                        <div className="mt-3 border-t border-border pt-3">{recurringAction}</div>
                       )}
                     </li>
                   );
@@ -804,6 +829,17 @@ export function ExpensesPage() {
           expenseFilters={expenseFilters}
           open={editingExpense !== null}
           onClose={() => setEditingExpense(null)}
+        />
+      )}
+
+      {recurringSource && categoriesQuery.data && (
+        <MakeRecurringModal
+          key={recurringSource.id}
+          expense={recurringSource}
+          householdId={householdId}
+          categories={categoriesQuery.data}
+          tenants={activeTenantsForPickers}
+          onClose={() => setRecurringSource(null)}
         />
       )}
 
