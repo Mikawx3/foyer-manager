@@ -25,6 +25,23 @@ export function formatDate(date: string | Date, locale: string): string {
   }).format(d);
 }
 
+/** "12 déc.", with the year when it is not the current one. */
+export function formatShortDate(date: string, locale: string, today: Date = new Date()): string {
+  const d = new Date(date);
+  return new Intl.DateTimeFormat(locale, {
+    day: "numeric",
+    month: "short",
+    ...(d.getFullYear() !== today.getFullYear() && { year: "numeric" }),
+  }).format(d);
+}
+
 export function formatMonthShort(date: Date, locale: string): string {
   return new Intl.DateTimeFormat(locale, { month: "short" }).format(date);
+}
+
+/** `rate` is out of 100: 68.3 gives "68,3 %" in French. */
+export function formatPercent(rate: number, locale: string): string {
+  return new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 }).format(
+    rate / 100,
+  );
 }

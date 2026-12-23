@@ -67,14 +67,14 @@ import {
   btnPrimary,
   btnSecondary,
   card,
-  fabBottomOffset,
-  fabButton,
   iconBtn,
   inlineError,
   pageActionsRow,
   pageSubtitle,
   pageTitle,
 } from "../lib/ui-classes.ts";
+import { PhoneExpenses } from "./phone/PhoneExpenses.tsx";
+import { useIsDesktop } from "../hooks/useIsDesktop.ts";
 
 function SplitsSummaryList({
   splits,
@@ -236,7 +236,7 @@ function ExpenseSplits({
   );
 }
 
-export function ExpensesPage() {
+function DesktopExpensesPage() {
   const { id: householdId = "" } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
@@ -826,7 +826,6 @@ export function ExpensesPage() {
           categories={categoriesQuery.data}
           tenants={activeTenantsForPickers}
           isSolo={isSolo}
-          expenseFilters={expenseFilters}
           open={editingExpense !== null}
           onClose={() => setEditingExpense(null)}
         />
@@ -881,18 +880,12 @@ export function ExpensesPage() {
           />
         </Modal>
       )}
-
-      {canAddExpense && (
-        <button
-          type="button"
-          className={fabButton}
-          style={{ bottom: fabBottomOffset }}
-          onClick={() => setModalOpen(true)}
-          aria-label={t("newExpense")}
-        >
-          <Plus className="h-6 w-6" strokeWidth={2.5} />
-        </button>
-      )}
     </div>
   );
+}
+
+export function ExpensesPage() {
+  const { id: householdId = "" } = useParams<{ id: string }>();
+  const isDesktop = useIsDesktop();
+  return isDesktop ? <DesktopExpensesPage /> : <PhoneExpenses key={householdId} householdId={householdId} />;
 }

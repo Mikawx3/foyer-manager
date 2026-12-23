@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   evaluateAmountExpression,
   formatAmountForInput,
+  formatAmountForReading,
   hasAmountExpression,
 } from "./evaluate-amount-expression.ts";
 
@@ -52,5 +53,18 @@ describe("evaluateAmountExpression with typed operator glyphs", () => {
     expect(evaluateAmountExpression("3×400")).toBe(1200);
     expect(evaluateAmountExpression("2x 50 + 10")).toBe(110);
     expect(evaluateAmountExpression("900÷3")).toBe(300);
+  });
+});
+
+describe("formatAmountForReading", () => {
+  it("writes the amount the way the language does, and reads back the same", () => {
+    expect(formatAmountForReading(64.2, "fr-FR")).toBe("64,20");
+    expect(formatAmountForReading(1250, "fr-FR")).toBe("1250");
+    expect(formatAmountForReading(64.2, "en-US")).toBe("64.20");
+    expect(evaluateAmountExpression(formatAmountForReading(64.2, "fr-FR"))).toBe(64.2);
+  });
+
+  it("is empty without an amount", () => {
+    expect(formatAmountForReading(Number.NaN, "fr-FR")).toBe("");
   });
 });

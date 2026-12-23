@@ -35,6 +35,8 @@ import { queryKeys } from "../lib/query-keys.ts";
 import { computeSuggestedSettlements } from "../lib/suggested-settlements.ts";
 import { mutationToastHandlers } from "../lib/toast.ts";
 import { amount, btnPrimary, btnSecondary, card, pageSubtitle, pageTitle } from "../lib/ui-classes.ts";
+import { PhoneBalances } from "./phone/PhoneBalances.tsx";
+import { useIsDesktop } from "../hooks/useIsDesktop.ts";
 
 const UNDO_WINDOW_MS = 24 * 60 * 60 * 1000;
 
@@ -47,7 +49,7 @@ function isoFromDateInput(value: string): string {
   return new Date(`${value}T12:00:00.000Z`).toISOString();
 }
 
-export function BalancesPage() {
+function DesktopBalancesPage() {
   const { id: householdId = "" } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
   const { t } = useTranslation("balances");
@@ -561,4 +563,10 @@ export function BalancesPage() {
       )}
     </div>
   );
+}
+
+export function BalancesPage() {
+  const { id: householdId = "" } = useParams<{ id: string }>();
+  const isDesktop = useIsDesktop();
+  return isDesktop ? <DesktopBalancesPage /> : <PhoneBalances key={householdId} householdId={householdId} />;
 }

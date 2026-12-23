@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { formatCurrency, formatDate, formatSignedCurrency } from "../lib/format.ts";
+import { formatCurrency, formatDate, formatPercent, formatSignedCurrency } from "../lib/format.ts";
 import { toIntlLocale } from "../lib/locale.ts";
 
 export function useFormat() {
@@ -10,6 +10,7 @@ export function useFormat() {
     locale,
     formatCurrency: (amount: number) => formatCurrency(amount, locale),
     formatDate: (date: string | Date) => formatDate(date, locale),
+    formatPercent: (rate: number) => formatPercent(rate, locale),
     formatSignedCurrency: (amount: number) => formatSignedCurrency(amount, locale),
   };
 }

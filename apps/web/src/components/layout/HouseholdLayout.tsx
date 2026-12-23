@@ -1,11 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { LayoutDashboard, LogOut, Receipt, Scale, Settings, Home, TrendingUp } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { NavLink, Outlet, useNavigate, useParams } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate, useParams } from "react-router-dom";
 import { CloudOnly } from "../deployment/CloudOnly.tsx";
 import { useDeploymentMode } from "../../contexts/DeploymentModeContext.tsx";
 import { useHouseholdPermissions } from "../../hooks/useHouseholdPermissions.ts";
+import { useIsDesktop } from "../../hooks/useIsDesktop.ts";
+import { useSwipeTabs } from "../../hooks/useSwipeTabs.ts";
 import { getApiErrorMessage, getHousehold, getMe, getTenants } from "../../lib/api.ts";
 import { signOutActiveSession } from "../../lib/auth-storage.ts";
 import {
@@ -17,12 +19,15 @@ import {
   shouldPromptGuestAccount,
 } from "../../lib/guest-account-prompt.ts";
 import { readGuestMemberSession } from "../../lib/guest-member.ts";
+import { activePhoneTab, phoneTabPath, phoneTabs } from "../../lib/phone-tabs.ts";
 import { queryKeys } from "../../lib/query-keys.ts";
-import { householdNavLinkClass, mobileMainPadding } from "../../lib/ui-classes.ts";
+import { householdNavLinkClass } from "../../lib/ui-classes.ts";
+import { AddExpenseProvider } from "../phone/AddExpense.tsx";
+import { KeepAccessContext } from "../phone/KeepAccess.tsx";
+import { PhoneTabBar } from "../phone/PhoneTabBar.tsx";
 import { ErrorMessage } from "../ui/ErrorMessage.tsx";
 import { Skeleton } from "../ui/Skeleton.tsx";
 import { GuestKeepAccess } from "../tenants/GuestKeepAccess.tsx";
-import { MobileBottomTabBar } from "./MobileBottomTabBar.tsx";
 
 const navItems = [
   { to: "dashboard", labelKey: "dashboard", icon: LayoutDashboard, end: true },
@@ -37,6 +42,9 @@ export function HouseholdLayout() {
   const { t: tCommon } = useTranslation("common");
   const { id = "" } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const isDesktop = useIsDesktop();
+  const phoneContentRef = useRef<HTMLElement>(null);
   const { isCloudMode, googleClientId } = useDeploymentMode();
   const { canEdit } = useHouseholdPermissions(id);
   const visibleNavItems = canEdit ? navItems : navItems.filter((item) => item.to !== "income");
@@ -44,6 +52,14 @@ export function HouseholdLayout() {
   const [promptDismissed, setPromptDismissed] = useState(false);
   const [firstExpenseJustSaved, setFirstExpenseJustSaved] = useState(false);
   const [keepAccessOpen, setKeepAccessOpen] = useState(false);
+  const keepAccess = useMemo(() => ({ open: () => setKeepAccessOpen(true) }), []);
+
+  const tabs = phoneTabs(canEdit);
+  useSwipeTabs(phoneContentRef, {
+    paths: tabs.map((tab) => phoneTabPath(id, tab)),
+    index: activePhoneTab(pathname, id, tabs),
+    enabled: !isDesktop,
+  });
 
   const householdQuery = useQuery({
     queryKey: queryKeys.household(id),
@@ -106,6 +122,30 @@ export function HouseholdLayout() {
     signOutActiveSession(isGuest);
     navigate("/login", { replace: true });
   };
+
+  const keepAccessSheet = isGuest && (
+    <GuestKeepAccess
+      open={showKeepAccess}
+      onClose={closeKeepAccess}
+      householdId={id}
+      tenantId={selfTenantId}
+      googleClientId={googleClientId}
+    />
+  );
+
+  if (!isDesktop) {
+    return (
+      <KeepAccessContext.Provider value={keepAccess}>
+        <AddExpenseProvider householdId={id}>
+          <main ref={phoneContentRef} className="mx-auto min-h-[70dvh] max-w-lg touch-pan-y touch-pinch-zoom pb-32">
+            <Outlet />
+          </main>
+          <PhoneTabBar householdId={id} tabs={tabs} />
+        </AddExpenseProvider>
+        {keepAccessSheet}
+      </KeepAccessContext.Provider>
+    );
+  }
 
   return (
     <>
@@ -182,7 +222,7 @@ export function HouseholdLayout() {
             </div>
           </nav>
         </aside>
-        <main className={`min-w-0 flex-1 overflow-y-auto ${mobileMainPadding}`}>
+        <main className="min-w-0 flex-1 overflow-y-auto">
           {isGuest && (
             <button
               type="button"
@@ -192,27 +232,10 @@ export function HouseholdLayout() {
               {tAuth("keepAccessLink")}
             </button>
           )}
-          {householdQuery.data && (
-            <div className="mb-4 lg:hidden">
-              {viewingName && (
-                <p className="text-sm font-semibold text-stone-900">{viewingName}</p>
-              )}
-              <p className="text-sm font-medium text-stone-500">{householdQuery.data.name}</p>
-            </div>
-          )}
           <Outlet />
         </main>
       </div>
-      <MobileBottomTabBar householdId={id} />
-      {isGuest && (
-        <GuestKeepAccess
-          open={showKeepAccess}
-          onClose={closeKeepAccess}
-          householdId={id}
-          tenantId={selfTenantId}
-          googleClientId={googleClientId}
-        />
-      )}
+      {keepAccessSheet}
     </>
   );
 }

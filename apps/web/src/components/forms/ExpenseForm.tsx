@@ -5,8 +5,19 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { ExpenseParticipantSplits, isCustomSplitValid } from "../expenses/ExpenseParticipantSplits.tsx";
+import {
+  PhoneCategoryGrid,
+  PhoneChoiceLine,
+  PhonePayerChoice,
+  PhoneSharingChoice,
+  type ExpenseSharing,
+} from "../phone/PhoneExpenseChoices.tsx";
+import { phoneMuted, phonePrimary } from "../phone/phone-classes.ts";
+import { useFormat } from "../../hooks/useFormat.ts";
+import { useIsDesktop } from "../../hooks/useIsDesktop.ts";
 import { resolveDefaultSplits } from "../../lib/api.ts";
 import { getCategoryDisplayName } from "../../lib/category-label.ts";
+import { readGuestMemberSession } from "../../lib/guest-member.ts";
 import {
   resolveExpenseFormDefaults,
   saveExpenseFormDefaults,
@@ -70,6 +81,9 @@ export function ExpenseForm({
   const { t: tCommon } = useTranslation("common");
   const { t: tValidation } = useTranslation("validation");
   const { t: tCategories } = useTranslation("categories");
+  const { t: tPhone } = useTranslation("phone");
+  const { formatCurrency } = useFormat();
+  const isPhone = !useIsDesktop() && layout === "dialog";
   const schema = useMemo(
     () => (variant === "edit" ? updateExpenseSchema(tValidation) : createExpenseSchema(tValidation)),
     [tValidation, variant],
@@ -83,6 +97,12 @@ export function ExpenseForm({
     prefill?.paidByTenantId && allTenantIds.includes(prefill.paidByTenantId)
       ? prefill.paidByTenantId
       : null;
+  // On a phone the person holding it is the likely payer when nothing is remembered yet.
+  const selfTenantId =
+    tenants.find((tenant) => tenant.isCurrentUser)?.id ??
+    readGuestMemberSession(householdId)?.tenantId;
+  const likelyPayer =
+    isPhone && selfTenantId && allTenantIds.includes(selfTenantId) ? selfTenantId : "";
   const prefillDate = prefill?.date ?? null;
   const rememberedDefaults =
     variant === "create" && !isSolo
@@ -105,7 +125,7 @@ export function ExpenseForm({
           amount: prefill?.amount ?? Number.NaN,
           description: prefill?.description ?? "",
           categoryId: "",
-          paidByTenantId: prefillPaidBy ?? rememberedDefaults?.paidByTenantId ?? "",
+          paidByTenantId: prefillPaidBy ?? (rememberedDefaults?.paidByTenantId || likelyPayer),
           householdId,
           date: prefill?.date ?? rememberedDefaults?.date ?? today,
           splitMode: "default",
@@ -139,10 +159,12 @@ export function ExpenseForm({
   const [newCategoryMode, setNewCategoryMode] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState("");
   const [creatingCategory, setCreatingCategory] = useState(false);
+  const [customSharing, setCustomSharing] = useState(false);
   const [createCategoryError, setCreateCategoryError] = useState<string | null>(null);
 
   const amount = watch("amount") ?? 0;
   const categoryId = watch("categoryId") ?? "";
+  const paidByTenantId = watch("paidByTenantId") ?? "";
   const formSplits = watch("splits") ?? [];
 
   useEffect(() => {
@@ -171,7 +193,7 @@ export function ExpenseForm({
 
     const applyDefaults = () => {
       const defaults = resolveExpenseFormDefaults(householdId, allTenantIds, today);
-      setValue("paidByTenantId", prefillPaidBy ?? defaults.paidByTenantId);
+      setValue("paidByTenantId", prefillPaidBy ?? (defaults.paidByTenantId || likelyPayer));
       setValue("date", prefillDate ?? defaults.date);
       setValue("participantIds", defaults.participantIds);
       setSelectedParticipantIds(defaults.participantIds);
@@ -193,6 +215,7 @@ export function ExpenseForm({
     allTenantIds,
     prefillPaidBy,
     prefillDate,
+    likelyPayer,
   ]);
 
   const resolvedRulesQuery = useQuery({
@@ -389,6 +412,7 @@ export function ExpenseForm({
       });
       setSelectedParticipantIds(nextParticipants);
       setUseAutoSplit(true);
+      setCustomSharing(false);
       setNewCategoryMode(false);
       setNewCategoryName("");
     }
@@ -565,29 +589,32 @@ export function ExpenseForm({
     </div>
   );
 
+  const participantSplits = (
+    <ExpenseParticipantSplits
+      tenants={tenants}
+      selectedParticipantIds={selectedParticipantIds}
+      onToggleParticipant={toggleParticipant}
+      useAutoSplit={useAutoSplit}
+      onUseAutoSplitChange={handleUseAutoSplitChange}
+      autoPreview={autoPreview}
+      hideEmptyPreview={isPhone}
+      expenseAmount={Number(amount) || 0}
+      customPercentageValues={customPercentageValues}
+      onCustomPercentagesChange={(values) => {
+        setValue(
+          "splits",
+          selectedTenants.map((tenant) => ({
+            tenantId: tenant.id,
+            percentage: safePercentage(values[tenant.id] ?? 0),
+          })),
+        );
+      }}
+      splitsError={errors.splits?.message}
+    />
+  );
+
   const splitsColumn = showSplits ? (
-    <div className="md:border-l md:border-border md:pl-6">
-      <ExpenseParticipantSplits
-        tenants={tenants}
-        selectedParticipantIds={selectedParticipantIds}
-        onToggleParticipant={toggleParticipant}
-        useAutoSplit={useAutoSplit}
-        onUseAutoSplitChange={handleUseAutoSplitChange}
-        autoPreview={autoPreview}
-        expenseAmount={Number(amount) || 0}
-        customPercentageValues={customPercentageValues}
-        onCustomPercentagesChange={(values) => {
-          setValue(
-            "splits",
-            selectedTenants.map((tenant) => ({
-              tenantId: tenant.id,
-              percentage: safePercentage(values[tenant.id] ?? 0),
-            })),
-          );
-        }}
-        splitsError={errors.splits?.message}
-      />
-    </div>
+    <div className="md:border-l md:border-border md:pl-6">{participantSplits}</div>
   ) : null;
 
   const fields = showSplits ? (
@@ -599,11 +626,150 @@ export function ExpenseForm({
     detailsColumn
   );
 
+  const sharing: ExpenseSharing = customSharing || !useAutoSplit
+    ? "custom"
+    : allParticipantsSelected
+      ? "shared"
+      : selectedParticipantIds.length === 1 && selectedParticipantIds[0] === paidByTenantId
+        ? "personal"
+        : "custom";
+
+  const changePayer = (tenantId: string) => {
+    setValue("paidByTenantId", tenantId, { shouldDirty: true, shouldValidate: true });
+    if (sharing === "personal") {
+      setSelectedParticipantIds([tenantId]);
+    }
+  };
+
+  const changeSharing = (next: ExpenseSharing) => {
+    setCustomSharing(next === "custom");
+    if (next === "custom") {
+      return;
+    }
+    setUseAutoSplit(true);
+    if (next === "shared") {
+      setSelectedParticipantIds(allTenantIds);
+      return;
+    }
+    const payer = paidByTenantId || likelyPayer || soleTenantId;
+    setValue("paidByTenantId", payer, { shouldValidate: true });
+    setSelectedParticipantIds([payer]);
+  };
+
+  const phoneFields = (
+    <>
+      <div>
+        <Controller
+          name="amount"
+          control={control}
+          render={({ field }) => (
+            <div className="relative text-center">
+              <label htmlFor="expense-amount" className={`text-sm font-medium ${phoneMuted}`}>
+                {tPhone("amountInEuros")}
+              </label>
+              <CalculableAmountInput
+                id="expense-amount"
+                value={field.value}
+                onChange={field.onChange}
+                onBlur={field.onBlur}
+                placeholder="0"
+                localized
+                className="w-full border-0 bg-transparent p-0 text-center text-[56px] leading-tight font-bold tracking-[-0.04em] text-stone-900 placeholder:text-stone-400 focus:ring-0 focus:outline-none"
+                aria-invalid={errors.amount !== undefined}
+              />
+            </div>
+          )}
+        />
+        {errors.amount?.message && (
+          <p className="text-center text-sm text-negative">{errors.amount.message}</p>
+        )}
+      </div>
+      <div>
+        <input
+          className={inputClassName}
+          placeholder={tPhone("whatFor")}
+          aria-label={tCommon("description")}
+          aria-invalid={errors.description !== undefined}
+          autoComplete="off"
+          enterKeyHint="done"
+          {...register("description")}
+        />
+        {errors.description?.message && (
+          <p className="mt-1 text-sm text-negative">{errors.description.message}</p>
+        )}
+      </div>
+      {newCategoryMode ? (
+        categoryField
+      ) : (
+        <>
+          <input type="hidden" {...register("categoryId")} />
+          <PhoneCategoryGrid
+            categories={categories}
+            value={categoryId}
+            onChange={(id) =>
+              setValue("categoryId", id, { shouldDirty: true, shouldValidate: true })
+            }
+            onCreate={
+              onCreateCategory && variant === "create"
+                ? () => {
+                    setNewCategoryMode(true);
+                    setValue("categoryId", "");
+                  }
+                : undefined
+            }
+            error={errors.categoryId?.message}
+          />
+        </>
+      )}
+      <input
+        type="hidden"
+        {...register("paidByTenantId")}
+        {...(isSolo && { value: soleTenantId })}
+      />
+      <div className="space-y-2.5">
+        {showSplits && (
+          <>
+            <PhoneChoiceLine label={tCommon("paidBy")} error={errors.paidByTenantId?.message}>
+              <PhonePayerChoice
+                tenants={tenants}
+                selfTenantId={selfTenantId}
+                value={paidByTenantId}
+                onChange={changePayer}
+              />
+            </PhoneChoiceLine>
+            <PhoneChoiceLine label={tPhone("sharing")}>
+              <PhoneSharingChoice value={sharing} onChange={changeSharing} />
+            </PhoneChoiceLine>
+          </>
+        )}
+        {showSplits && sharing === "shared" && autoPreview.length > 1 && (
+          <p className={`text-right text-[13px] tabular-nums ${phoneMuted}`}>
+            {autoPreview
+              .map(
+                (row) =>
+                  `${tenants.find((tenant) => tenant.id === row.tenantId)?.name ?? ""} ${formatCurrency(row.amount)}`,
+              )
+              .join(" · ")}
+          </p>
+        )}
+        {showSplits && sharing === "custom" && participantSplits}
+        <PhoneChoiceLine label={tCommon("date")} error={errors.date?.message}>
+          <input
+            className={`${inputClassName} appearance-none`}
+            type="date"
+            aria-label={tCommon("date")}
+            {...register("date")}
+          />
+        </PhoneChoiceLine>
+      </div>
+    </>
+  );
+
   const submitButton = (
     <button
       type="submit"
       disabled={submitDisabled}
-      className={`${btnPrimary} ${layout === "dialog" ? "w-full" : ""}`}
+      className={isPhone ? phonePrimary : `${btnPrimary} ${layout === "dialog" ? "w-full" : ""}`}
     >
       {buttonLabel}
     </button>
@@ -621,8 +787,15 @@ export function ExpenseForm({
     >
       {headingBlock}
       {hiddenFields}
-      {fields}
-      {submitButton}
+      {isPhone ? phoneFields : fields}
+      {isPhone ? (
+        // Stays in reach under the thumb while the rest of the form scrolls behind it.
+        <div className="sticky -bottom-6 z-10 -mx-5 -mb-6 bg-surface px-5 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+          {submitButton}
+        </div>
+      ) : (
+        submitButton
+      )}
     </form>
   );
 }

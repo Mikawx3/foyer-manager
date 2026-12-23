@@ -53,6 +53,8 @@ import { queryKeys } from "../lib/query-keys.ts";
 import { computeSuggestedSettlements } from "../lib/suggested-settlements.ts";
 import { mutationToastHandlers } from "../lib/toast.ts";
 import { amount, btnPrimary, btnSecondary, card, pageSubtitle, pageTitle } from "../lib/ui-classes.ts";
+import { PhoneDashboard } from "./phone/PhoneDashboard.tsx";
+import { useIsDesktop } from "../hooks/useIsDesktop.ts";
 
 const CHART_HEIGHT = 280;
 const PRIMARY_STROKE = "#6d28d9";
@@ -98,7 +100,7 @@ function BalanceBarLabel({
   );
 }
 
-export function DashboardPage() {
+function DesktopDashboardPage() {
   const { id: householdId = "" } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
   const { t } = useTranslation("dashboard");
@@ -691,11 +693,16 @@ export function DashboardPage() {
           categories={categoriesQuery.data}
           tenants={tenantsQuery.data}
           isSolo={isSolo}
-          expenseFilters={recentFilters}
           open
           onClose={() => setEditingExpense(null)}
         />
       )}
     </div>
   );
+}
+
+export function DashboardPage() {
+  const { id: householdId = "" } = useParams<{ id: string }>();
+  const isDesktop = useIsDesktop();
+  return isDesktop ? <DesktopDashboardPage /> : <PhoneDashboard key={householdId} householdId={householdId} />;
 }

@@ -23,9 +23,9 @@ interface ConfirmModalProps {
 
 const confirmButtonClass: Record<"danger" | "warning", string> = {
   danger:
-    "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-base font-medium text-white hover:bg-red-700 active:scale-[0.98] active:opacity-90 disabled:opacity-50 md:text-sm",
+    "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-base font-medium text-white hover:bg-red-700 active:scale-[0.98] active:opacity-90 disabled:opacity-50 md:text-sm phone:min-h-12 phone:rounded-full phone:font-bold",
   warning:
-    "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-amber-600 px-4 py-2 text-base font-medium text-white hover:bg-amber-700 active:scale-[0.98] active:opacity-90 disabled:opacity-50 md:text-sm",
+    "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-amber-600 px-4 py-2 text-base font-medium text-white hover:bg-amber-700 active:scale-[0.98] active:opacity-90 disabled:opacity-50 md:text-sm phone:min-h-12 phone:rounded-full phone:font-bold",
 };
 
 export function ConfirmModal({
@@ -120,8 +120,8 @@ export function ConfirmModal({
         >
           <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-stone-300" aria-hidden />
         </div>
-        <div className="flex items-center justify-between border-b border-border px-4 py-3 md:border-0 md:px-6 md:pt-6 md:pb-0">
-          <h2 id={titleId} className="font-semibold text-stone-900">
+        <div className="flex items-center justify-between border-b border-border px-4 py-3 md:border-0 md:px-6 md:pt-6 md:pb-0 phone:border-transparent phone:pb-1">
+          <h2 id={titleId} className="font-semibold text-stone-900 phone:text-[19px] phone:font-bold">
             {title}
           </h2>
           <button type="button" onClick={onCancel} className={`${iconBtn} md:hidden`} aria-label={t("close")}>

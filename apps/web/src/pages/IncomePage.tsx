@@ -1,6 +1,5 @@
 import type { IncomeTemplate, ResolvedIncome } from "@foyer/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useParams } from "react-router-dom";
@@ -44,9 +43,11 @@ import {
 import { isSoloHousehold } from "../lib/household-mode.ts";
 import { queryKeys } from "../lib/query-keys.ts";
 import { mutationToastHandlers } from "../lib/toast.ts";
-import { fabBottomOffset, fabButton, pageSubtitle, pageTitle } from "../lib/ui-classes.ts";
+import { pageSubtitle, pageTitle } from "../lib/ui-classes.ts";
+import { PhoneBudget } from "./phone/PhoneBudget.tsx";
+import { useIsDesktop } from "../hooks/useIsDesktop.ts";
 
-export function IncomePage() {
+function DesktopIncomePage() {
   const { t } = useTranslation("income");
   const { t: tCommon } = useTranslation("common");
   const { t: tToast } = useTranslation("toast");
@@ -353,16 +354,12 @@ export function IncomePage() {
         onCancel={() => setDeleteTemplateTarget(null)}
         isLoading={deleteTemplateMutation.isPending}
       />
-
-      <button
-        type="button"
-        className={fabButton}
-        style={{ bottom: fabBottomOffset }}
-        onClick={() => openCreateMonth()}
-        aria-label={t("addIncome")}
-      >
-        <Plus className="h-6 w-6" aria-hidden />
-      </button>
     </div>
   );
+}
+
+export function IncomePage() {
+  const { id: householdId = "" } = useParams<{ id: string }>();
+  const isDesktop = useIsDesktop();
+  return isDesktop ? <DesktopIncomePage /> : <PhoneBudget key={householdId} householdId={householdId} />;
 }

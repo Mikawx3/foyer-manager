@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { ExpenseForm } from "../forms/ExpenseForm.tsx";
 import { Modal } from "../ui/Modal.tsx";
 import { getSplits, updateExpense } from "../../lib/api.ts";
-import type { ExpenseListFilters } from "../../lib/expense-list-filters.ts";
+import { invalidateAmounts } from "../../lib/invalidate-household.ts";
 import { queryKeys } from "../../lib/query-keys.ts";
 import { mutationToastHandlers } from "../../lib/toast.ts";
 import type { UpdateExpenseForm } from "../../lib/schemas.ts";
@@ -16,7 +16,6 @@ interface ExpenseEditModalProps {
   categories: Category[];
   tenants: Tenant[];
   isSolo?: boolean;
-  expenseFilters: ExpenseListFilters;
   open: boolean;
   onClose: () => void;
 }
@@ -27,7 +26,6 @@ export function ExpenseEditModal({
   categories,
   tenants,
   isSolo = false,
-  expenseFilters,
   open,
   onClose,
 }: ExpenseEditModalProps) {
@@ -72,21 +70,15 @@ export function ExpenseEditModal({
     ...mutationToastHandlers({
       successMessage: tToast("expenseUpdated"),
       onSuccess: () => {
-        void queryClient.invalidateQueries({ queryKey: ["expenses", householdId] });
-        void queryClient.invalidateQueries({ queryKey: ["expense-stats", householdId] });
-        void queryClient.invalidateQueries({ queryKey: ["income-stats", householdId] });
-        void queryClient.invalidateQueries({
-          queryKey: queryKeys.expenses(householdId, expenseFilters),
-        });
+        invalidateAmounts(queryClient, householdId);
         void queryClient.invalidateQueries({ queryKey: queryKeys.splits(expense.id) });
-        void queryClient.invalidateQueries({ queryKey: queryKeys.balances(householdId) });
         onClose();
       },
     }),
   });
 
   return (
-    <Modal title={t("editExpense")} open={open} onClose={onClose} size="xl">
+    <Modal title={t("editExpense")} open={open} onClose={onClose} size="xl" fullHeightMobile>
       {splitsQuery.isLoading && (
         <p className="text-sm text-stone-500">{tCommon("loadingSplitDetails")}</p>
       )}

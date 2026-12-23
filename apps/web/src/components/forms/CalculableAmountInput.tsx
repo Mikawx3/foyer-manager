@@ -1,5 +1,6 @@
 import {
   forwardRef,
+  useCallback,
   useEffect,
   useId,
   useImperativeHandle,
@@ -13,6 +14,7 @@ import { useKeyboardInset } from "../../hooks/useKeyboardInset.ts";
 import {
   evaluateAmountExpression,
   formatAmountForInput,
+  formatAmountForReading,
   hasAmountExpression,
 } from "../../lib/evaluate-amount-expression.ts";
 import { AmountKeyboardToolbar } from "./AmountKeyboardToolbar.tsx";
@@ -33,6 +35,8 @@ interface CalculableAmountInputProps {
   disabled?: boolean;
   "aria-invalid"?: boolean;
   showHint?: boolean;
+  /** Shows the amount with the decimal mark of the reader's language. */
+  localized?: boolean;
 }
 
 function parsePlainAmount(input: string): number | null {
@@ -61,11 +65,12 @@ export const CalculableAmountInput = forwardRef<
     disabled = false,
     "aria-invalid": ariaInvalid = false,
     showHint = true,
+    localized = false,
   },
   ref,
 ) {
   const { t } = useTranslation("common");
-  const { formatCurrency } = useFormat();
+  const { formatCurrency, locale } = useFormat();
   const { keyboardInset } = useKeyboardInset();
   const fallbackId = useId();
   const inputId = id ?? fallbackId;
@@ -73,7 +78,12 @@ export const CalculableAmountInput = forwardRef<
   const previewId = `${inputId}-preview`;
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const [displayValue, setDisplayValue] = useState(() => formatAmountForInput(value));
+  const toText = useCallback(
+    (amount: number) =>
+      localized ? formatAmountForReading(amount, locale) : formatAmountForInput(amount),
+    [localized, locale],
+  );
+  const [displayValue, setDisplayValue] = useState(() => toText(value));
   const [focused, setFocused] = useState(false);
   const [invalid, setInvalid] = useState(false);
 
@@ -81,9 +91,9 @@ export const CalculableAmountInput = forwardRef<
 
   useEffect(() => {
     if (!focused) {
-      setDisplayValue(formatAmountForInput(value));
+      setDisplayValue(toText(value));
     }
-  }, [focused, value]);
+  }, [focused, value, toText]);
 
   const commitValue = (raw: string, revertOnInvalid: boolean): number | null => {
     if (raw.trim() === "") {
@@ -96,14 +106,14 @@ export const CalculableAmountInput = forwardRef<
     const evaluated = evaluateAmountExpression(raw);
     if (evaluated !== null) {
       onChange(evaluated);
-      setDisplayValue(formatAmountForInput(evaluated));
+      setDisplayValue(toText(evaluated));
       setInvalid(false);
       return evaluated;
     }
 
     setInvalid(true);
     if (revertOnInvalid) {
-      setDisplayValue(formatAmountForInput(value));
+      setDisplayValue(toText(value));
     }
     return null;
   };
@@ -143,7 +153,7 @@ export const CalculableAmountInput = forwardRef<
     if (evaluated === null) {
       return null;
     }
-    const formatted = formatAmountForInput(evaluated);
+    const formatted = toText(evaluated);
     if (displayValue.trim().replace(/\s+/g, "") === formatted) {
       return null;
     }

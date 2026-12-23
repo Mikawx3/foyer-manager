@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Outlet, useMatches } from "react-router-dom";
+import { Outlet, useMatch, useMatches } from "react-router-dom";
 import { CloudOnly } from "../deployment/CloudOnly.tsx";
 import { useDocumentTitle } from "../../hooks/useDocumentTitle.ts";
 import { useNoIndex } from "../../hooks/usePageMeta.ts";
@@ -22,17 +22,29 @@ export function AppLayout() {
       : getAppName(),
   );
   useNoIndex();
+  // On a phone the screens of a household have their own header and account button.
+  const householdMatch = useMatch("/households/:id/*");
+  const ownsPhoneHeader =
+    householdMatch !== null &&
+    householdMatch.params.id !== "new" &&
+    householdMatch.params["*"] !== "onboarding";
 
   return (
-    <div className="min-h-screen bg-bg">
-      <AppHeader
-        trailing={
-          <CloudOnly>
-            <UserMenu />
-          </CloudOnly>
-        }
-      />
-      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+    <div className="app-shell min-h-screen bg-bg">
+      <div className={ownsPhoneHeader ? "hidden lg:contents" : "contents"}>
+        <AppHeader
+          trailing={
+            <CloudOnly>
+              <UserMenu />
+            </CloudOnly>
+          }
+        />
+      </div>
+      <main
+        className={`mx-auto max-w-7xl ${
+          ownsPhoneHeader ? "px-5 pt-3 lg:px-6 lg:py-8" : "px-4 py-8 sm:px-6"
+        }`}
+      >
         <Outlet />
       </main>
     </div>

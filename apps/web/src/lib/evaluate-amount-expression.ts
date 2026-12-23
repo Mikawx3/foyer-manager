@@ -11,6 +11,19 @@ export function formatAmountForInput(value: number): string {
   return String(roundMoney(value));
 }
 
+/** Same amount as it is written in the reader's language: "64,20" in French, "64.20" in English. */
+export function formatAmountForReading(value: number, locale: string): string {
+  if (!Number.isFinite(value)) {
+    return "";
+  }
+  const amount = roundMoney(value);
+  return new Intl.NumberFormat(locale, {
+    useGrouping: false,
+    minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
+    maximumFractionDigits: 2,
+  }).format(amount);
+}
+
 /**
  * Normalize user input: strip spaces, accept comma as decimal separator and
  * the ×/x/÷/− glyphs people type for multiply, divide and minus.

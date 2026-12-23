@@ -1,5 +1,14 @@
 @import "tailwindcss";
 
+/* The signed-in app below the `lg` size. The public pages share some classes and keep their look. */
+@custom-variant phone {
+  @media (width < 64rem) {
+    .app-shell & {
+      @slot;
+    }
+  }
+}
+
 @theme {
   --color-bg: #f9f8f5;
   --color-surface: #ffffff;
@@ -65,6 +74,17 @@
     @apply bg-bg font-sans text-base text-stone-800 antialiased md:text-sm;
   }
 
+  /* The arrow of a native list touches the edge of the rounded phone fields. */
+  @media (width < 64rem) {
+    .app-shell select {
+      appearance: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231c1917' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+      background-position: right 0.875rem center;
+      background-repeat: no-repeat;
+      background-size: 1.125rem;
+    }
+  }
+
   .recharts-wrapper,
   .recharts-wrapper:focus,
   .recharts-wrapper:focus-visible,
@@ -123,5 +143,15 @@
 @media (prefers-reduced-motion: reduce) {
   .undo-toast-bar {
     animation-timing-function: steps(8);
+  }
+}
+
+/* "Annuler" only stays a few seconds: on a phone it has to be easy to hit. */
+@media (width < 64rem) {
+  [data-sonner-toaster] [data-sonner-toast] [data-button] {
+    height: 2.75rem;
+    border-radius: 9999px;
+    padding-inline: 1.125rem;
+    font-size: 0.875rem;
   }
 }

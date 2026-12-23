@@ -5,7 +5,7 @@ interface SkeletonProps {
 export function Skeleton({ className = "" }: SkeletonProps) {
   return (
     <div
-      className={`animate-pulse rounded-md bg-stone-100 ${className}`}
+      className={`animate-pulse rounded-md bg-stone-100 phone:rounded-3xl phone:bg-[#efede7] ${className}`}
       aria-hidden="true"
     />
   );

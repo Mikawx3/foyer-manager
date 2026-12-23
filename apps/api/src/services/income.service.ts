@@ -297,6 +297,19 @@ export class IncomeService {
 
     const remainingBudget = totalIncome - totalExpenses;
     const savingsRate = computeSavingsRate(totalIncome, totalExpenses);
+    const largestExpense = focusTenantId
+      ? await this.expenses.findLargestExpenseByWhere({
+          AND: [
+            buildExpenseListWhere({
+              householdId,
+              month,
+              participantScope,
+              ...(householdTenantIds.length > 0 && { householdTenantIds }),
+            }),
+            { splits: { some: { tenantId: focusTenantId } } },
+          ],
+        })
+      : expenseMonthStats.largestExpense;
 
     return {
       month,
@@ -304,7 +317,7 @@ export class IncomeService {
       totalExpenses,
       savingsRate,
       remainingBudget,
-      largestExpense: expenseMonthStats.largestExpense,
+      largestExpense,
       byCategory: focusedByCategory ?? expenseMonthStats.byCategory,
       byTenant,
       trend,

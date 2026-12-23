@@ -182,7 +182,7 @@ export function TenantsPage() {
   return (
     <div className="space-y-8">
       <div>
-        <h2 className={pageTitle}>{canManageMembers ? t("manageTitle") : t("membersTitle")}</h2>
+        <h2 className={`${pageTitle} phone:hidden`}>{canManageMembers ? t("manageTitle") : t("membersTitle")}</h2>
         <p className={pageSubtitle}>
           {canManageMembers ? t("manageSubtitle") : t("membersSubtitle")}
         </p>

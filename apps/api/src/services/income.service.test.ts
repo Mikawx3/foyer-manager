@@ -371,6 +371,7 @@ describe("IncomeService", () => {
     };
     const expenses: ExpenseRepository = {
       sumAmountByWhere: vi.fn().mockResolvedValue(2000),
+      findLargestExpenseByWhere: vi.fn().mockResolvedValue({ description: "Coiffeur", amount: 40 }),
     } as unknown as ExpenseRepository;
     const tenants: TenantRepository = {
       findAllByHousehold: vi.fn().mockResolvedValue([
@@ -468,6 +469,10 @@ describe("IncomeService", () => {
         expenseCount: 2,
       },
     ]);
+    expect(stats.largestExpense).toEqual({ description: "Coiffeur", amount: 40 });
+    expect(expenses.findLargestExpenseByWhere).toHaveBeenCalledWith({
+      AND: [expect.anything(), { splits: { some: { tenantId } } }],
+    });
     expect(expenseSvc.getTenantOwedTotalsForMonth).toHaveBeenCalled();
     expect(expenseSvc.getTenantCategoryStatsForMonth).toHaveBeenCalledWith(
       householdId,

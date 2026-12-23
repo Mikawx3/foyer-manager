@@ -52,7 +52,7 @@ export function Modal({
     <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-4">
       <button
         type="button"
-        className="absolute inset-0 bg-stone-900/40 backdrop-blur-sm transition-opacity"
+        className="absolute inset-0 bg-stone-900/40 backdrop-blur-sm transition-opacity phone:backdrop-blur-none"
         aria-label={t("closeDialog")}
         onClick={onClose}
       />
@@ -72,17 +72,17 @@ export function Modal({
           <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-stone-300" aria-hidden />
         </div>
         <div
-          className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3"
+          className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3 phone:border-transparent phone:px-5 phone:pb-1"
           {...swipeHandlers}
         >
-          <h2 id="modal-title" className="text-base font-semibold tracking-tight text-stone-900">
+          <h2 id="modal-title" className="text-base font-semibold tracking-tight text-stone-900 phone:text-[19px] phone:font-bold">
             {title}
           </h2>
-          <button type="button" onClick={onClose} className={iconBtn} aria-label={t("close")}>
+          <button type="button" onClick={onClose} className={`${iconBtn} phone:bg-[#f0efea] phone:text-stone-900`} aria-label={t("close")}>
             <X className="h-5 w-5" />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 phone:overscroll-contain phone:px-5 phone:pt-2 phone:pb-6">{children}</div>
       </div>
     </div>
   );

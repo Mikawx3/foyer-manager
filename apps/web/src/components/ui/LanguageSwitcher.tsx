@@ -32,7 +32,7 @@ export function LanguageSwitcher({ compact = false }: LanguageSwitcherProps) {
           <button
             type="button"
             onClick={() => setLanguage("en")}
-            className={`rounded px-2 py-1 text-xs font-medium transition ${
+            className={`rounded px-2 py-1 text-xs font-medium transition phone:min-h-11 phone:min-w-11 phone:rounded-full phone:text-sm ${
               current === "en"
                 ? "bg-stone-900 text-white"
                 : "text-stone-600 hover:bg-stone-100"
@@ -45,7 +45,7 @@ export function LanguageSwitcher({ compact = false }: LanguageSwitcherProps) {
           <button
             type="button"
             onClick={() => setLanguage("fr")}
-            className={`rounded px-2 py-1 text-xs font-medium transition ${
+            className={`rounded px-2 py-1 text-xs font-medium transition phone:min-h-11 phone:min-w-11 phone:rounded-full phone:text-sm ${
               current === "fr"
                 ? "bg-stone-900 text-white"
                 : "text-stone-600 hover:bg-stone-100"

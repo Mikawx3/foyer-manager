@@ -18,6 +18,8 @@ interface ExpenseParticipantSplitsProps {
   useAutoSplit: boolean;
   onUseAutoSplitChange: (value: boolean) => void;
   autoPreview: SplitPreview[];
+  /** Waits for an amount and a category instead of announcing a total of zero. */
+  hideEmptyPreview?: boolean;
   expenseAmount: number;
   customPercentageValues: Record<string, number>;
   onCustomPercentagesChange: (values: Record<string, number>) => void;
@@ -31,6 +33,7 @@ export function ExpenseParticipantSplits({
   useAutoSplit,
   onUseAutoSplitChange,
   autoPreview,
+  hideEmptyPreview = false,
   expenseAmount,
   customPercentageValues,
   onCustomPercentagesChange,
@@ -72,11 +75,13 @@ export function ExpenseParticipantSplits({
       </div>
 
       {useAutoSplit ? (
-        <SplitPreviewCard
-          activePreview={autoPreview}
-          excludedTenants={excludedTenants}
-          expenseAmount={expenseAmount}
-        />
+        !(hideEmptyPreview && autoPreview.length === 0) && (
+          <SplitPreviewCard
+            activePreview={autoPreview}
+            excludedTenants={excludedTenants}
+            expenseAmount={expenseAmount}
+          />
+        )
       ) : (
         <div className="space-y-2 rounded-lg border border-border bg-bg p-3">
           {splitsError && <p className={inlineError}>{splitsError}</p>}

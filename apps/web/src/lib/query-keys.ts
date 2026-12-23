@@ -10,9 +10,13 @@ export const queryKeys = {
   householdDeletionPreview: (householdId: string) =>
     ["households", householdId, "deletion-preview"] as const,
   tenants: (householdId: string) => ["tenants", householdId] as const,
+  /** Refreshed together with `tenants`: an invalidation of that key covers this one. */
+  tenantsWithArchived: (householdId: string) => ["tenants", householdId, "archived"] as const,
   categories: (householdId: string) => ["categories", householdId] as const,
   expenses: (householdId: string, filters: ExpenseListFilters) =>
     ["expenses", householdId, filters] as const,
+  expensePages: (householdId: string, filters: Omit<ExpenseListFilters, "page">) =>
+    ["expenses", householdId, "pages", filters] as const,
   expensesAll: (householdId: string) => ["expenses", householdId, "all"] as const,
   splits: (expenseId: string) => ["splits", expenseId] as const,
   balances: (householdId: string, period: "all" | "current" = "all") =>

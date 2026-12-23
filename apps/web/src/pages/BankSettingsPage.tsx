@@ -289,7 +289,7 @@ function BankPickerModal({
 
   return (
     <Modal title={t("chooseBank")} open={open} onClose={onClose} fullHeightMobile>
-      <div className="space-y-4 p-4">
+      <div className="space-y-4 p-4 phone:p-0">
         <p className="text-sm text-stone-600">{t("connectHint")}</p>
         <label className="relative block">
           <span className="sr-only">{t("searchBank")}</span>
