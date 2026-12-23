@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bankTransactionLabel, mapBankTransaction } from "./bank-transactions.js";
+import { bankLineFingerprint, bankTransactionLabel, mapBankTransaction } from "./bank-transactions.js";
 import type { EbTransaction } from "./enable-banking.js";
 
 function tx(overrides: Partial<EbTransaction> = {}): EbTransaction {
@@ -67,5 +67,30 @@ describe("bankTransactionLabel", () => {
     expect(bankTransactionLabel(tx({ creditor: null, remittance_information: [] }))).toBe(
       "Opération bancaire",
     );
+  });
+});
+
+describe("bankLineFingerprint", () => {
+  const bank = { aspspName: "Boursorama", aspspCountry: "FR" };
+  const line = {
+    externalId: "ref:E123",
+    amount: 12.3,
+    bookingDate: new Date("2026-12-05T12:00:00.000Z"),
+  };
+
+  it("is the same for the same line, and holds nothing readable", () => {
+    expect(bankLineFingerprint(bank, line)).toBe(bankLineFingerprint({ ...bank }, { ...line }));
+    expect(bankLineFingerprint(bank, line)).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("differs by bank, reference, amount and day", () => {
+    const all = [
+      bankLineFingerprint(bank, line),
+      bankLineFingerprint({ ...bank, aspspName: "Autre" }, line),
+      bankLineFingerprint(bank, { ...line, externalId: "ref:E124" }),
+      bankLineFingerprint(bank, { ...line, amount: 12.31 }),
+      bankLineFingerprint(bank, { ...line, bookingDate: new Date("2026-12-06T12:00:00.000Z") }),
+    ];
+    expect(new Set(all).size).toBe(all.length);
   });
 });

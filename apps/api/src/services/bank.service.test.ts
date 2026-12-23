@@ -68,6 +68,11 @@ function makeRepo(overrides: Partial<Record<keyof BankRepository, unknown>> = {}
     deleteConnection: vi.fn().mockResolvedValue(undefined),
     deleteStalePendingConnections: vi.fn(),
     insertTransactions: vi.fn().mockResolvedValue(0),
+    listEndedConnections: vi.fn().mockResolvedValue([]),
+    rememberHandledLines: vi.fn().mockResolvedValue(undefined),
+    replaceEndedConnection: vi.fn().mockResolvedValue(undefined),
+    forgetHandledLines: vi.fn().mockResolvedValue(undefined),
+    deleteExpiredHandledLines: vi.fn().mockResolvedValue(undefined),
     listTransactions: vi.fn().mockResolvedValue([]),
     countPending: vi.fn(),
     findTransaction: vi.fn(),
@@ -299,6 +304,7 @@ describe("BankService.closeConnections", () => {
     expect(client.deleteSession).toHaveBeenCalledTimes(2);
     expect(repo.deleteConnection).toHaveBeenCalledWith("conn-1");
     expect(repo.deleteConnection).toHaveBeenCalledWith("conn-2");
+    expect(repo.forgetHandledLines).toHaveBeenCalledWith({ householdId });
     expect(log).toHaveBeenCalledOnce();
     log.mockRestore();
   });
@@ -343,6 +349,34 @@ describe("BankService.syncConnection", () => {
     const firstBatch = (repo.insertTransactions as ReturnType<typeof vi.fn>).mock.calls[0][2];
     expect(firstBatch).toHaveLength(1);
     expect(repo.markConnection).toHaveBeenCalledWith("conn-1", { lastSyncedAt: now, lastError: null });
+  });
+
+  it("takes over from an ended link to the same bank on the first sync", async () => {
+    const ended = connection({ id: "conn-0", status: "expired" });
+    const repo = makeRepo({ listEndedConnections: vi.fn().mockResolvedValue([ended]) });
+    const active = connection();
+
+    await makeService(repo, makeClient()).syncConnection(active);
+
+    expect(repo.rememberHandledLines).toHaveBeenCalledWith(
+      ended,
+      new Date("2026-11-20T00:00:00.000Z"),
+      31,
+    );
+    expect(repo.replaceEndedConnection).toHaveBeenCalledWith(ended, active);
+  });
+
+  it("keeps the ended link when the new one has no account or its first sync fails", async () => {
+    const ended = connection({ id: "conn-0", status: "expired" });
+    const repo = makeRepo({ listEndedConnections: vi.fn().mockResolvedValue([ended]) });
+    const down = makeClient({
+      getTransactions: vi.fn().mockRejectedValue(new EnableBankingError("x", 503)),
+    });
+
+    await makeService(repo, makeClient()).syncConnection(connection({ accounts: [] }));
+    await makeService(repo, down).syncConnection(connection());
+
+    expect(repo.replaceEndedConnection).not.toHaveBeenCalled();
   });
 
   it("marks the link expired when the bank consent ended", async () => {
@@ -444,6 +478,10 @@ describe("BankService transactions", () => {
     );
     await service.disconnect(householdId, otherUserId, "conn-1", true);
     expect(client.deleteSession).toHaveBeenCalledWith("sess-1");
+    expect(repo.rememberHandledLines).toHaveBeenCalledOnce();
     expect(repo.deleteConnection).toHaveBeenCalledWith("conn-1");
+    expect(vi.mocked(repo.rememberHandledLines).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(repo.deleteConnection).mock.invocationCallOrder[0],
+    );
   });
 });

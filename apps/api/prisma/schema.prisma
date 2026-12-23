@@ -26,22 +26,24 @@ model Household {
   invites           HouseholdInvite[]
   bankConnections   BankConnection[]
   bankTransactions  BankTransaction[]
+  bankHandledLines  BankHandledLine[]
 }
 
 model User {
-  id              String            @id @default(cuid())
-  email           String            @unique
-  password        String?
-  googleSub       String?           @unique
-  isGuest         Boolean           @default(false)
+  id               String            @id @default(cuid())
+  email            String            @unique
+  password         String?
+  googleSub        String?           @unique
+  isGuest          Boolean           @default(false)
   /// Session tokens carry this number. Raising it signs the user out everywhere.
-  sessionVersion  Int               @default(0)
-  createdAt       DateTime          @default(now())
-  lastSeenAt      DateTime          @default(now())
-  memberships     HouseholdMember[]
-  invites         HouseholdInvite[]
-  tenants         Tenant[]
-  bankConnections BankConnection[]
+  sessionVersion   Int               @default(0)
+  createdAt        DateTime          @default(now())
+  lastSeenAt       DateTime          @default(now())
+  memberships      HouseholdMember[]
+  invites          HouseholdInvite[]
+  tenants          Tenant[]
+  bankConnections  BankConnection[]
+  bankHandledLines BankHandledLine[]
 }
 
 /// Counters that slow down password guessing and mass sign-ups. Keys are hashed: no email or IP is readable.
@@ -152,6 +154,7 @@ model Expense {
   recurringExpense   RecurringExpense? @relation(fields: [recurringExpenseId], references: [id], onDelete: SetNull)
   splits             ExpenseSplit[]
   bankTransaction    BankTransaction?
+  bankHandledLine    BankHandledLine?
 
   @@index([householdId])
   @@index([recurringExpenseId])
@@ -307,4 +310,24 @@ model BankTransaction {
 
   @@unique([accountId, externalId])
   @@index([householdId, status])
+}
+
+/// Remembers the lines already added or ignored when a bank is disconnected, so they are not
+/// offered again if the same person reconnects it. Holds a hash, never the payment itself.
+model BankHandledLine {
+  id          String    @id @default(cuid())
+  householdId String
+  userId      String
+  fingerprint String
+  /// imported | ignored
+  status      String
+  expenseId   String?   @unique
+  /// Past this date the bank no longer sends the line, so the memory is useless.
+  expiresAt   DateTime
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expense     Expense?  @relation(fields: [expenseId], references: [id], onDelete: SetNull)
+
+  @@unique([householdId, userId, fingerprint])
+  @@index([expiresAt])
 }

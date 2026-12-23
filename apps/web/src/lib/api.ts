@@ -750,3 +750,8 @@ export async function importBankTransaction(
 export async function ignoreBankTransaction(householdId: string, transactionId: string): Promise<void> {
   await api.post(`/households/${householdId}/bank/transactions/${transactionId}/ignore`);
 }
+
+/** Puts an ignored line back in the review list. */
+export async function restoreBankTransaction(householdId: string, transactionId: string): Promise<void> {
+  await api.post(`/households/${householdId}/bank/transactions/${transactionId}/restore`);
+}

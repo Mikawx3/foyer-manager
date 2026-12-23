@@ -355,6 +355,7 @@ Only persisted when `splitMode = "custom"`. Default-mode splits are computed dyn
 | … | `20260608…` to `20260923…` | Category slug and colour, incomes, Google sign-in, memberships and invites, guest last seen |
 | 19 | `20261220210000_bank_connections` | Bank connections and imported transactions |
 | 20 | `20261222120000_security_hardening` | Session version, sign-in counters, guest → member fix |
+| 21 | `20261223120000_bank_handled_lines` | Remembers handled bank lines across a reconnection |
 
 ---
 

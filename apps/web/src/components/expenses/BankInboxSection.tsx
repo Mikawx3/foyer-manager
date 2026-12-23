@@ -9,6 +9,7 @@ import {
   getBankTransactions,
   ignoreBankTransaction,
   importBankTransaction,
+  restoreBankTransaction,
 } from "../../lib/api.ts";
 import { formatCurrency, formatDate } from "../../lib/format.ts";
 import { queryKeys } from "../../lib/query-keys.ts";
@@ -17,6 +18,7 @@ import { showMutationError } from "../../lib/toast.ts";
 import { btnSecondary, card } from "../../lib/ui-classes.ts";
 import { ExpenseForm } from "../forms/ExpenseForm.tsx";
 import { Modal } from "../ui/Modal.tsx";
+import { showUndoToast } from "../ui/UndoToast.tsx";
 
 const COLLAPSED_COUNT = 5;
 
@@ -37,6 +39,7 @@ export function BankInboxSection({
   onCreateCategory,
 }: BankInboxSectionProps) {
   const { t, i18n } = useTranslation("bank");
+  const { t: tCommon } = useTranslation("common");
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState<BankTransaction | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -66,24 +69,44 @@ export function BankInboxSection({
     onError: showMutationError,
   });
 
+  const formatAmount = (line: BankTransaction) =>
+    line.currency === "EUR"
+      ? formatCurrency(line.amount, locale)
+      : `${line.amount.toFixed(2)} ${line.currency}`;
+
+  const restoreMutation = useMutation({
+    mutationFn: (transactionId: string) => restoreBankTransaction(householdId, transactionId),
+    onSuccess: () => toast.success(t("restored")),
+    onError: showMutationError,
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.bankTransactions(householdId) });
+    },
+  });
+
   const ignoreMutation = useMutation({
-    mutationFn: (transactionId: string) => ignoreBankTransaction(householdId, transactionId),
-    onMutate: async (transactionId) => {
+    mutationFn: (line: BankTransaction) => ignoreBankTransaction(householdId, line.id),
+    onMutate: async ({ id }) => {
       const key = queryKeys.bankTransactions(householdId);
       await queryClient.cancelQueries({ queryKey: key });
       const previous = queryClient.getQueryData<BankTransaction[]>(key);
       queryClient.setQueryData<BankTransaction[]>(key, (current) =>
-        current?.filter((line) => line.id !== transactionId),
+        current?.filter((line) => line.id !== id),
       );
       return { previous };
     },
-    onError: (error, _transactionId, context) => {
+    onError: (error, _line, context) => {
       if (context?.previous) {
         queryClient.setQueryData(queryKeys.bankTransactions(householdId), context.previous);
       }
       showMutationError(error);
     },
-    onSuccess: () => toast.success(t("ignored")),
+    onSuccess: (_result, line) =>
+      showUndoToast({
+        message: t("ignored"),
+        detail: `${formatAmount(line)} · ${line.label}`,
+        undoLabel: tCommon("undo"),
+        onUndo: () => restoreMutation.mutate(line.id),
+      }),
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.bankTransactions(householdId) });
     },
@@ -138,16 +161,14 @@ export function BankInboxSection({
               )}
             </div>
             <span className="font-mono text-sm font-semibold tabular-nums text-stone-900">
-              {line.currency === "EUR"
-                ? formatCurrency(line.amount, locale)
-                : `${line.amount.toFixed(2)} ${line.currency}`}
+              {formatAmount(line)}
             </span>
             <div className="flex gap-3">
               <button
                 type="button"
                 className={`${btnSecondary} min-h-9`}
-                onClick={() => ignoreMutation.mutate(line.id)}
-                disabled={ignoreMutation.isPending && ignoreMutation.variables === line.id}
+                onClick={() => ignoreMutation.mutate(line)}
+                disabled={ignoreMutation.isPending && ignoreMutation.variables.id === line.id}
               >
                 <span className="text-stone-500">{t("ignore")}</span>
               </button>

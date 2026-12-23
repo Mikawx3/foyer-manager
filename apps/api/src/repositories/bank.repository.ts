@@ -1,7 +1,7 @@
 import type { BankAccount, BankConnection, BankTransaction, Expense, Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma.js";
-import { numberToDecimal } from "../lib/decimal.js";
-import type { MappedBankTransaction } from "../lib/bank-transactions.js";
+import { decimalToNumber, numberToDecimal } from "../lib/decimal.js";
+import { bankLineFingerprint, type MappedBankTransaction } from "../lib/bank-transactions.js";
 
 export type BankConnectionWithAccounts = Prisma.BankConnectionGetPayload<{
   include: { accounts: true };
@@ -10,6 +10,10 @@ export type BankConnectionWithAccounts = Prisma.BankConnectionGetPayload<{
 export type BankTransactionWithConnection = Prisma.BankTransactionGetPayload<{
   include: { account: { include: { connection: true } } };
 }>;
+
+type BankOwner = Pick<BankConnection, "householdId" | "userId" | "aspspName" | "aspspCountry">;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export class BankRepository {
   async createPendingConnection(data: {
@@ -97,17 +101,22 @@ export class BankRepository {
     });
   }
 
-  /** Inserts new lines and skips the ones already stored. Returns how many were new. */
+  /**
+   * Stores the lines not seen yet. Those already handled before a reconnection get their state
+   * back. Returns how many new lines wait for review.
+   */
   async insertTransactions(
-    householdId: string,
+    bank: BankOwner,
     accountId: string,
     lines: MappedBankTransaction[],
   ): Promise<number> {
     if (lines.length === 0) {
       return 0;
     }
-    const result = await prisma.bankTransaction.createMany({
-      data: lines.map((line) => ({
+    const { householdId, userId } = bank;
+    const rows = lines.map((line) => ({
+      fingerprint: bankLineFingerprint(bank, line),
+      data: {
         householdId,
         accountId,
         externalId: line.externalId,
@@ -115,10 +124,128 @@ export class BankRepository {
         currency: line.currency,
         label: line.label,
         bookingDate: line.bookingDate,
-      })),
-      skipDuplicates: true,
+      },
+    }));
+    return prisma.$transaction(async (tx) => {
+      const handled = await tx.bankHandledLine.findMany({
+        where: { householdId, userId, fingerprint: { in: rows.map((row) => row.fingerprint) } },
+      });
+      const stateOf = new Map(handled.map((item) => [item.fingerprint, item]));
+      if (handled.length > 0) {
+        await tx.bankTransaction.createMany({
+          data: rows.flatMap(({ fingerprint, data }) => {
+            const state = stateOf.get(fingerprint);
+            return state ? [{ ...data, status: state.status, expenseId: state.expenseId }] : [];
+          }),
+          skipDuplicates: true,
+        });
+        await tx.bankHandledLine.deleteMany({ where: { id: { in: handled.map((item) => item.id) } } });
+      }
+      const result = await tx.bankTransaction.createMany({
+        data: rows.filter((row) => !stateOf.has(row.fingerprint)).map((row) => row.data),
+        skipDuplicates: true,
+      });
+      return result.count;
     });
-    return result.count;
+  }
+
+  /** Ended links to the same bank by the same person, which a new link replaces. */
+  async listEndedConnections(connection: BankConnection): Promise<BankConnection[]> {
+    return prisma.bankConnection.findMany({
+      where: {
+        householdId: connection.householdId,
+        userId: connection.userId,
+        aspspName: connection.aspspName,
+        aspspCountry: connection.aspspCountry,
+        id: { not: connection.id },
+        status: { notIn: ["pending", "active"] },
+      },
+    });
+  }
+
+  /**
+   * Moves the handled lines of a link to the memory, before the link goes away. Lines older than
+   * `since` are left out: a new link never fetches them again.
+   */
+  async rememberHandledLines(connection: BankConnection, since: Date, keepDays: number): Promise<void> {
+    await prisma.$transaction(async (tx) => {
+      const lines = await tx.bankTransaction.findMany({
+        where: {
+          account: { connectionId: connection.id },
+          status: { in: ["imported", "ignored"] },
+          bookingDate: { gte: since },
+        },
+      });
+      if (lines.length === 0) {
+        return;
+      }
+      const { householdId, userId } = connection;
+      const memory = lines.map((line) => ({
+        householdId,
+        userId,
+        fingerprint: bankLineFingerprint(connection, {
+          externalId: line.externalId,
+          amount: decimalToNumber(line.amount),
+          bookingDate: line.bookingDate,
+        }),
+        status: line.status,
+        expenseId: line.expenseId,
+        expiresAt: new Date(line.bookingDate.getTime() + keepDays * DAY_MS),
+      }));
+      await tx.bankHandledLine.deleteMany({
+        where: { householdId, userId, fingerprint: { in: memory.map((item) => item.fingerprint) } },
+      });
+      await tx.bankHandledLine.createMany({ data: memory, skipDuplicates: true });
+      await tx.bankTransaction.deleteMany({ where: { id: { in: lines.map((line) => line.id) } } });
+    });
+  }
+
+  /**
+   * Drops an ended link once its replacement works. Lines still waiting for review that the new
+   * link did not fetch (too old, or from an account it does not cover) move to it.
+   */
+  async replaceEndedConnection(ended: BankConnection, replacement: BankConnectionWithAccounts): Promise<void> {
+    const [account] = replacement.accounts;
+    if (!account) {
+      return;
+    }
+    await prisma.$transaction(async (tx) => {
+      const waiting = await tx.bankTransaction.findMany({
+        where: { account: { connectionId: ended.id }, status: "pending" },
+      });
+      const fetched = await tx.bankTransaction.findMany({
+        where: {
+          account: { connectionId: replacement.id },
+          externalId: { in: waiting.map((line) => line.externalId) },
+        },
+      });
+      const fingerprint = (line: BankTransaction) =>
+        bankLineFingerprint(replacement, { ...line, amount: decimalToNumber(line.amount) });
+      const known = new Set(fetched.map(fingerprint));
+      const taken = new Set(
+        fetched.filter((line) => line.accountId === account.id).map((line) => line.externalId),
+      );
+      const moved: string[] = [];
+      for (const line of waiting) {
+        if (!known.has(fingerprint(line)) && !taken.has(line.externalId)) {
+          taken.add(line.externalId);
+          moved.push(line.id);
+        }
+      }
+      await tx.bankTransaction.updateMany({
+        where: { id: { in: moved } },
+        data: { accountId: account.id },
+      });
+      await tx.bankConnection.delete({ where: { id: ended.id } });
+    });
+  }
+
+  async forgetHandledLines(where: { householdId: string; userId?: string }): Promise<void> {
+    await prisma.bankHandledLine.deleteMany({ where });
+  }
+
+  async deleteExpiredHandledLines(now: Date): Promise<void> {
+    await prisma.bankHandledLine.deleteMany({ where: { expiresAt: { lt: now } } });
   }
 
   async listTransactions(

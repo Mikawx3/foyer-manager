@@ -32,6 +32,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** PSD2 consents last at most 180 days; banks may allow less. */
 const MAX_CONSENT_MS = 180 * DAY_MS;
 const FIRST_SYNC_DAYS = 30;
+/** A bank line can come back for this long after its date, if the bank is connected again. */
+const HANDLED_MEMORY_DAYS = FIRST_SYNC_DAYS + 1;
 /** Banks book card payments a few days late: look back a little on each sync. */
 const SYNC_OVERLAP_DAYS = 5;
 const MAX_PAGES_PER_ACCOUNT = 20;
@@ -220,6 +222,7 @@ export class BankService {
       await this.closeSession(connection.sessionId);
       await this.repo.deleteConnection(connection.id);
     }
+    await this.repo.forgetHandledLines(where);
   }
 
   /** Best effort, tried twice: a provider outage must not keep the link alive on our side. */
@@ -255,6 +258,7 @@ export class BankService {
       throw new ForbiddenError("Only the person who connected this bank can remove it");
     }
     await this.closeSession(connection.sessionId);
+    await this.repo.rememberHandledLines(connection, this.firstSyncStart(), HANDLED_MEMORY_DAYS);
     await this.repo.deleteConnection(connection.id);
   }
 
@@ -268,8 +272,14 @@ export class BankService {
     await this.repo.deleteStalePendingConnections(
       new Date(this.now().getTime() - PENDING_CONNECTION_TTL_MS),
     );
+    await this.repo.deleteExpiredHandledLines(this.now());
     const connections = await this.repo.listActiveConnections();
     return this.syncMany(connections);
+  }
+
+  /** Start of the first day a new link fetches. */
+  private firstSyncStart(): Date {
+    return new Date(isoDay(new Date(this.now().getTime() - FIRST_SYNC_DAYS * DAY_MS)));
   }
 
   private async syncMany(connections: BankConnectionWithAccounts[]): Promise<BankSyncResult> {
@@ -292,10 +302,16 @@ export class BankService {
     }
     const since = connection.lastSyncedAt
       ? new Date(connection.lastSyncedAt.getTime() - SYNC_OVERLAP_DAYS * DAY_MS)
-      : new Date(now.getTime() - FIRST_SYNC_DAYS * DAY_MS);
+      : this.firstSyncStart();
     const dateFrom = isoDay(since);
     let inserted = 0;
     try {
+      // A new link takes over from the ended ones, unless the bank gave it no account.
+      const replaces = !connection.lastSyncedAt && connection.accounts.length > 0;
+      const ended = replaces ? await this.repo.listEndedConnections(connection) : [];
+      for (const old of ended) {
+        await this.repo.rememberHandledLines(old, since, HANDLED_MEMORY_DAYS);
+      }
       for (const account of connection.accounts) {
         let continuationKey: string | undefined;
         for (let page = 0; page < MAX_PAGES_PER_ACCOUNT; page += 1) {
@@ -307,12 +323,15 @@ export class BankService {
           const lines = result.transactions
             .map(mapBankTransaction)
             .filter((line) => line !== null);
-          inserted += await this.repo.insertTransactions(connection.householdId, account.id, lines);
+          inserted += await this.repo.insertTransactions(connection, account.id, lines);
           continuationKey = result.continuation_key ?? undefined;
           if (!continuationKey) {
             break;
           }
         }
+      }
+      for (const old of ended) {
+        await this.repo.replaceEndedConnection(old, connection);
       }
       await this.repo.markConnection(connection.id, { lastSyncedAt: now, lastError: null });
     } catch (error) {

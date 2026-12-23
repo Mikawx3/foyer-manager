@@ -75,6 +75,24 @@ export function bankTransactionExternalId(
   return `hash:${createHash("sha256").update(fingerprint).digest("hex").slice(0, 40)}`;
 }
 
+/**
+ * Recognises a line after the bank was disconnected and connected again. The bank keeps the same
+ * reference across connections, but only within one account: day and amount tell accounts apart.
+ */
+export function bankLineFingerprint(
+  bank: { aspspName: string; aspspCountry: string },
+  line: { externalId: string; amount: number; bookingDate: Date },
+): string {
+  const parts = [
+    bank.aspspCountry,
+    bank.aspspName,
+    line.externalId,
+    line.amount.toFixed(2),
+    isoDay(line.bookingDate),
+  ];
+  return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
+}
+
 /** YYYY-MM-DD in UTC. */
 export function isoDay(date: Date): string {
   return date.toISOString().slice(0, 10);

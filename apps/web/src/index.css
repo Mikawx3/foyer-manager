@@ -90,3 +90,38 @@
 [data-sonner-toast].app-toast-error [data-title] {
   color: var(--color-negative);
 }
+
+.undo-toast-bar {
+  position: absolute;
+  right: 1rem;
+  bottom: 0.3rem;
+  left: 1rem;
+  height: 3px;
+  border-radius: 9999px;
+  background: var(--color-primary);
+  transform-origin: left;
+  animation: undo-toast-countdown 8s linear forwards;
+}
+
+@keyframes undo-toast-countdown {
+  to {
+    transform: scaleX(0);
+  }
+}
+
+[data-sonner-toaster]:has(:focus-visible) .undo-toast-bar {
+  animation-play-state: paused;
+}
+
+@media (hover: hover) {
+  [data-sonner-toaster]:hover .undo-toast-bar {
+    animation-play-state: paused;
+  }
+}
+
+/* The bar still tells the time left, in steps instead of a continuous move. */
+@media (prefers-reduced-motion: reduce) {
+  .undo-toast-bar {
+    animation-timing-function: steps(8);
+  }
+}
