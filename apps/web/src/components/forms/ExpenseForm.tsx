@@ -18,10 +18,13 @@ import { useIsDesktop } from "../../hooks/useIsDesktop.ts";
 import { resolveDefaultSplits } from "../../lib/api.ts";
 import { readGuestMemberSession } from "../../lib/guest-member.ts";
 import {
+  resolveBankParticipants,
   resolveExpenseFormDefaults,
+  saveBankParticipants,
   saveExpenseFormDefaults,
   subscribeExpenseFormDefaults,
 } from "../../lib/expense-form-defaults.ts";
+import { todayValue } from "../../lib/expense-list-filters.ts";
 import { queryKeys } from "../../lib/query-keys.ts";
 import { redistributeSplits } from "../../lib/redistribute-splits.ts";
 import { equalSplitPercentages } from "../../lib/split-percentages.ts";
@@ -50,7 +53,7 @@ interface ExpenseFormProps {
   initialExpense?: Expense;
   initialParticipantIds?: string[];
   initialSplits?: { tenantId: string; percentage: number }[];
-  /** Create mode: values taken from elsewhere (e.g. a bank line) to start from. */
+  /** Create mode: values of a bank line to start from. */
   prefill?: { amount: number; description: string; date: string; paidByTenantId?: string | null };
 }
 
@@ -79,7 +82,7 @@ export function ExpenseForm({
     [tValidation, variant],
   );
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayValue();
   const allTenantIds = useMemo(() => tenants.map((tenant) => tenant.id), [tenants]);
   const tenantIdsKey = allTenantIds.join(",");
   const soleTenantId = allTenantIds[0] ?? "";
@@ -93,10 +96,21 @@ export function ExpenseForm({
     readGuestMemberSession(householdId)?.tenantId;
   const likelyPayer = selfTenantId && allTenantIds.includes(selfTenantId) ? selfTenantId : "";
   const prefillDate = prefill?.date ?? null;
-  const rememberedDefaults =
-    variant === "create" && !isSolo
-      ? resolveExpenseFormDefaults(householdId, allTenantIds, today)
-      : null;
+  const fromBank = prefill !== undefined;
+
+  /** What the form starts from: the last choices, except what the bank line already tells. */
+  const resolveDefaults = () => {
+    const remembered = resolveExpenseFormDefaults(householdId, allTenantIds, today);
+    const payer = prefillPaidBy ?? (remembered.paidByTenantId || likelyPayer);
+    return {
+      paidByTenantId: payer,
+      participantIds: fromBank
+        ? resolveBankParticipants(householdId, allTenantIds, payer)
+        : remembered.participantIds,
+      date: prefillDate ?? remembered.date,
+    };
+  };
+  const rememberedDefaults = variant === "create" && !isSolo ? resolveDefaults() : null;
 
   const defaultValues: ExpenseFormValues =
     variant === "edit" && initialExpense
@@ -114,9 +128,9 @@ export function ExpenseForm({
           amount: prefill?.amount ?? Number.NaN,
           description: prefill?.description ?? "",
           categoryId: "",
-          paidByTenantId: prefillPaidBy ?? (rememberedDefaults?.paidByTenantId || likelyPayer),
+          paidByTenantId: rememberedDefaults?.paidByTenantId ?? prefillPaidBy ?? likelyPayer,
           householdId,
-          date: prefill?.date ?? rememberedDefaults?.date ?? today,
+          date: rememberedDefaults?.date ?? prefillDate ?? today,
           splitMode: "default",
           splits: [],
           participantIds: rememberedDefaults?.participantIds ?? allTenantIds,
@@ -181,9 +195,9 @@ export function ExpenseForm({
     }
 
     const applyDefaults = () => {
-      const defaults = resolveExpenseFormDefaults(householdId, allTenantIds, today);
-      setValue("paidByTenantId", prefillPaidBy ?? (defaults.paidByTenantId || likelyPayer));
-      setValue("date", prefillDate ?? defaults.date);
+      const defaults = resolveDefaults();
+      setValue("paidByTenantId", defaults.paidByTenantId);
+      setValue("date", defaults.date);
       setValue("participantIds", defaults.participantIds);
       setSelectedParticipantIds(defaults.participantIds);
     };
@@ -379,13 +393,17 @@ export function ExpenseForm({
         : (payload.participantIds ?? allTenantIds);
       const nextDate = payload.date;
 
-      // A bank line's date and payer are not what the next manual expense should start from.
-      if (!isSolo && !prefill) {
-        saveExpenseFormDefaults(householdId, {
+      if (!isSolo && fromBank) {
+        saveBankParticipants(householdId, {
           paidByTenantId: nextPaidBy,
           participantIds: nextParticipants,
-          date: nextDate,
         });
+      } else if (!isSolo) {
+        saveExpenseFormDefaults(
+          householdId,
+          { paidByTenantId: nextPaidBy, participantIds: nextParticipants, date: nextDate },
+          today,
+        );
       }
 
       reset({

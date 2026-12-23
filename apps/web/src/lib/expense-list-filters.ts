@@ -14,3 +14,8 @@ export function currentMonthValue(): string {
   const month = String(now.getMonth() + 1).padStart(2, "0");
   return `${now.getFullYear()}-${month}`;
 }
+
+/** Today on the person's own calendar, not in UTC (which is still yesterday after midnight). */
+export function todayValue(): string {
+  return `${currentMonthValue()}-${String(new Date().getDate()).padStart(2, "0")}`;
+}
