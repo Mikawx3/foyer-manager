@@ -30,7 +30,7 @@ import {
 import { queryKeys } from "../lib/query-keys.ts";
 import { DEFAULT_TENANT_COLOR, nextAvailableColor } from "../lib/tenant-colors.ts";
 import { showMutationError, showMutationSuccess, mutationToastHandlers } from "../lib/toast.ts";
-import { btnPrimary, card, iconBtn, inlineError, pageSubtitle, pageTitle } from "../lib/ui-classes.ts";
+import { btnPrimary, card, iconBtn, inlineError, pageSubtitle } from "../lib/ui-classes.ts";
 
 type PendingTenantDelete = {
   id: string;
@@ -181,12 +181,7 @@ export function TenantsPage() {
 
   return (
     <div className="space-y-8">
-      <div>
-        <h2 className={`${pageTitle} phone:hidden`}>{canManageMembers ? t("manageTitle") : t("membersTitle")}</h2>
-        <p className={pageSubtitle}>
-          {canManageMembers ? t("manageSubtitle") : t("membersSubtitle")}
-        </p>
-      </div>
+      <p className={pageSubtitle}>{canManageMembers ? t("manageSubtitle") : t("membersSubtitle")}</p>
 
       {soloBanner && (
         <div className="rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-sm text-stone-700">

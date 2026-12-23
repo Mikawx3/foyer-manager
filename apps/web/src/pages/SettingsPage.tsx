@@ -423,7 +423,7 @@ export function SettingsPage() {
           <p className="mt-1 text-sm text-stone-600">{t("dangerZoneDescription")}</p>
           <button
             type="button"
-            className="mt-4 min-h-11 w-full rounded-lg border-2 border-red-600 px-4 py-2 text-base font-medium text-red-600 transition hover:bg-red-50 active:bg-red-100 active:scale-[0.99] md:w-auto md:text-sm phone:min-h-12 phone:rounded-full phone:font-bold"
+            className="mt-4 min-h-11 w-full rounded-lg border-2 border-red-600 px-4 py-2 text-base font-medium text-red-600 transition hover:bg-red-50 active:bg-red-100 active:scale-[0.99] md:w-auto md:text-sm app:min-h-12 app:rounded-full app:font-bold"
             onClick={() => setDeleteModalOpen(true)}
           >
             {t("deleteHousehold")}

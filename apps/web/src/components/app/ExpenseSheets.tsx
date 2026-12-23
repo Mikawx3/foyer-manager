@@ -15,8 +15,8 @@ import { SplitForm } from "../forms/SplitForm.tsx";
 import { ConfirmModal } from "../ui/ConfirmModal.tsx";
 import { Modal } from "../ui/Modal.tsx";
 import { CategoryIcon } from "./CategoryIcon.tsx";
-import { PhoneDetailLine } from "./PhoneUi.tsx";
-import { phoneMuted, phoneQuiet } from "./phone-classes.ts";
+import { DetailLine } from "./ScreenUi.tsx";
+import { mutedText, quietButton } from "./screen-classes.ts";
 
 type Stage = "detail" | "edit" | "recurring" | "delete";
 
@@ -41,12 +41,12 @@ function SplitsBlock({
     <section className="rounded-3xl bg-[#f5f4f0] px-4 py-2">
       <div className="flex min-h-11 items-center justify-between gap-3">
         <h3 className="text-[15px] font-bold text-stone-900">{tCommon("split")}</h3>
-        <span className={`text-[13px] ${phoneMuted}`}>
+        <span className={`text-[13px] ${mutedText}`}>
           {isCustom ? tCommon("customSplit") : tCommon("defaultSplit")}
         </span>
       </div>
       {splitsQuery.isLoading && (
-        <p className={`pb-3 text-sm ${phoneMuted}`}>{tCommon("loadingSplits")}</p>
+        <p className={`pb-3 text-sm ${mutedText}`}>{tCommon("loadingSplits")}</p>
       )}
       <ul>
         {splits.map((split) => (
@@ -54,7 +54,7 @@ function SplitsBlock({
             <span className="min-w-0 truncate">
               {data.tenantNameById.get(split.tenantId) ?? tCommon("unknown")}
               {split.percentage !== undefined && (
-                <span className={phoneMuted}> · {formatPercent(split.percentage)}</span>
+                <span className={mutedText}> · {formatPercent(split.percentage)}</span>
               )}
             </span>
             <span className="font-bold tabular-nums">{formatCurrency(split.amount)}</span>
@@ -115,7 +115,7 @@ export function ExpenseSheets({
   const { t: tCommon } = useTranslation("common");
   const { t: tToast } = useTranslation("toast");
   const { t: tRecurring } = useTranslation("recurring");
-  const { t: tPhone } = useTranslation("phone");
+  const { t: tApp } = useTranslation("app");
   const { formatCurrency, formatDate } = useFormat();
   const queryClient = useQueryClient();
   const [stage, setStage] = useState<Stage>("detail");
@@ -174,7 +174,7 @@ export function ExpenseSheets({
   }
 
   return (
-    <Modal title={tPhone("expense")} open onClose={onClose}>
+    <Modal title={tApp("expense")} open onClose={onClose} side>
       <div className="space-y-4">
         <div className="flex flex-col items-center text-center">
           <CategoryIcon category={category} size="lg" />
@@ -186,40 +186,40 @@ export function ExpenseSheets({
           </p>
         </div>
         <dl className="rounded-3xl bg-[#f5f4f0] px-4 py-2">
-          <PhoneDetailLine label={tCommon("category")}>
+          <DetailLine label={tCommon("category")}>
             {category ? categoryLabel(category) : tCommon("unknown")}
-          </PhoneDetailLine>
-          <PhoneDetailLine label={tCommon("date")}>{formatDate(expense.date)}</PhoneDetailLine>
+          </DetailLine>
+          <DetailLine label={tCommon("date")}>{formatDate(expense.date)}</DetailLine>
           {!isSolo && (
-            <PhoneDetailLine label={tCommon("paidBy")}>
+            <DetailLine label={tCommon("paidBy")}>
               {tenantNameById.get(expense.paidByTenantId) ?? tCommon("dash")}
-            </PhoneDetailLine>
+            </DetailLine>
           )}
           {expense.recurringExpenseId && (
-            <PhoneDetailLine label={tCommon("frequency")}>
+            <DetailLine label={tCommon("frequency")}>
               <span className="inline-flex items-center gap-1.5">
                 <Repeat className="h-4 w-4" strokeWidth={2} aria-hidden />
                 {tRecurring("isRecurring")}
               </span>
-            </PhoneDetailLine>
+            </DetailLine>
           )}
         </dl>
         {!isSolo && <SplitsBlock expense={expense} householdId={householdId} data={data} />}
         {canEdit && (
           <div className="space-y-2.5">
-            <button type="button" className={phoneQuiet} onClick={() => setStage("edit")}>
+            <button type="button" className={quietButton} onClick={() => setStage("edit")}>
               <Pencil className="h-[18px] w-[18px]" strokeWidth={2} aria-hidden />
               {tCommon("edit")}
             </button>
             {!expense.recurringExpenseId && activeTenants.length > 0 && (
-              <button type="button" className={phoneQuiet} onClick={() => setStage("recurring")}>
+              <button type="button" className={quietButton} onClick={() => setStage("recurring")}>
                 <Repeat className="h-[18px] w-[18px]" strokeWidth={2} aria-hidden />
                 {tRecurring("makeRecurring")}
               </button>
             )}
             <button
               type="button"
-              className={`${phoneQuiet} text-[#b01c3a]`}
+              className={`${quietButton} text-[#b01c3a]`}
               onClick={() => setStage("delete")}
             >
               <Trash2 className="h-[18px] w-[18px]" strokeWidth={2} aria-hidden />

@@ -5,10 +5,10 @@ import { useTranslation } from "react-i18next";
 import { getCategoryDisplayName } from "../../lib/category-label.ts";
 import { selectClassName } from "../forms/FormField.tsx";
 import { CategoryIcon } from "./CategoryIcon.tsx";
-import { PhoneSegmented } from "./PhoneUi.tsx";
+import { Segmented } from "./ScreenUi.tsx";
 
 /** Categories as big icons: one tap instead of a list to open. */
-export function PhoneCategoryGrid({
+export function CategoryGrid({
   categories,
   value,
   onChange,
@@ -22,7 +22,7 @@ export function PhoneCategoryGrid({
   error?: string;
 }) {
   const { t } = useTranslation("common");
-  const { t: tPhone } = useTranslation("phone");
+  const { t: tApp } = useTranslation("app");
   const { t: tCategories } = useTranslation("categories");
   const tile =
     "flex min-w-0 flex-col items-center gap-1.5 rounded-2xl text-[11px] tracking-[-0.02em] text-stone-900 max-[359px]:text-[10px] transition active:scale-95";
@@ -56,7 +56,7 @@ export function PhoneCategoryGrid({
             <span className="grid h-12 w-12 place-items-center rounded-full border-2 border-dashed border-stone-400 text-stone-700">
               <Plus className="h-[22px] w-[22px]" strokeWidth={2} aria-hidden />
             </span>
-            {tPhone("newCategory")}
+            {tApp("newCategory")}
           </button>
         )}
       </div>
@@ -66,7 +66,7 @@ export function PhoneCategoryGrid({
 }
 
 /** A short name on the left and its choices on the right. */
-export function PhoneChoiceLine({
+export function ChoiceLine({
   label,
   error,
   children,
@@ -88,16 +88,16 @@ export function PhoneChoiceLine({
 
 export type ExpenseSharing = "shared" | "personal" | "custom";
 
-export function PhoneSharingChoice({
+export function SharingChoice({
   value,
   onChange,
 }: {
   value: ExpenseSharing;
   onChange: (value: ExpenseSharing) => void;
 }) {
-  const { t } = useTranslation("phone");
+  const { t } = useTranslation("app");
   return (
-    <PhoneSegmented
+    <Segmented
       tone="form"
       label={t("sharing")}
       value={value}
@@ -114,7 +114,7 @@ export function PhoneSharingChoice({
 const MAX_SIDE_BY_SIDE = 3;
 const MAX_SIDE_BY_SIDE_LETTERS = 24;
 
-export function PhonePayerChoice({
+export function PayerChoice({
   tenants,
   selfTenantId,
   value,
@@ -127,10 +127,10 @@ export function PhonePayerChoice({
   onChange: (tenantId: string) => void;
 }) {
   const { t } = useTranslation("common");
-  const { t: tPhone } = useTranslation("phone");
+  const { t: tApp } = useTranslation("app");
   const options = tenants.map((tenant) => ({
     value: tenant.id,
-    label: tenant.id === selfTenantId ? tPhone("you") : tenant.name,
+    label: tenant.id === selfTenantId ? tApp("you") : tenant.name,
   }));
   const letters = options.reduce((total, option) => total + option.label.length, 0);
 
@@ -153,7 +153,7 @@ export function PhonePayerChoice({
   }
 
   return (
-    <PhoneSegmented
+    <Segmented
       tone="form"
       label={t("paidBy")}
       value={value}

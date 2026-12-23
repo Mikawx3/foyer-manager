@@ -103,8 +103,6 @@ export function AddExpenseProvider({
           size="xl"
         >
           <ExpenseForm
-            layout="dialog"
-            showHeading={false}
             householdId={householdId}
             categories={categories}
             tenants={activeTenants}

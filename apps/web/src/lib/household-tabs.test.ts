@@ -1,19 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { swipeTarget } from "../hooks/useSwipeTabs.ts";
-import { activePhoneTab, phoneTabs } from "./phone-tabs.ts";
+import { activeHouseholdTab, householdTabs } from "./household-tabs.ts";
 
-describe("phoneTabs", () => {
+describe("householdTabs", () => {
   it("ends with the budget for a member and with the members for a guest", () => {
-    expect(phoneTabs(true)).toEqual(["dashboard", "expenses", "balances", "income"]);
-    expect(phoneTabs(false)).toEqual(["dashboard", "expenses", "balances", "settings/members"]);
+    expect(householdTabs(true)).toEqual(["dashboard", "expenses", "balances", "income"]);
+    expect(householdTabs(false)).toEqual(["dashboard", "expenses", "balances", "settings/members"]);
   });
 
   it("finds the open tab and leaves the settings outside", () => {
-    const tabs = phoneTabs(true);
-    expect(activePhoneTab("/households/h1/balances/", "h1", tabs)).toBe(2);
-    expect(activePhoneTab("/households/h1/settings", "h1", tabs)).toBe(-1);
-    expect(activePhoneTab("/households/h1/settings/members", "h1", tabs)).toBe(-1);
-    expect(activePhoneTab("/households/h1/settings/members", "h1", phoneTabs(false))).toBe(3);
+    const tabs = householdTabs(true);
+    expect(activeHouseholdTab("/households/h1/balances/", "h1", tabs)).toBe(2);
+    expect(activeHouseholdTab("/households/h1/settings", "h1", tabs)).toBe(-1);
+    expect(activeHouseholdTab("/households/h1/settings/members", "h1", tabs)).toBe(-1);
+    expect(activeHouseholdTab("/households/h1/settings/members", "h1", householdTabs(false))).toBe(3);
   });
 });
 

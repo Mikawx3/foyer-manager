@@ -14,6 +14,8 @@ interface ModalProps {
   fullHeightMobile?: boolean;
   /** Desktop dialog width. `xl` fits a two-column form without scrolling. */
   size?: keyof typeof modalSizeClass;
+  /** On a computer, slides along the right edge so the list behind stays readable. */
+  side?: boolean;
 }
 
 export function Modal({
@@ -23,6 +25,7 @@ export function Modal({
   children,
   fullHeightMobile = false,
   size = "md",
+  side = false,
 }: ModalProps) {
   const { t } = useTranslation("common");
   const { panelStyle, swipeHandlers } = useSwipeToClose(onClose, open);
@@ -49,17 +52,21 @@ export function Modal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-4">
+    <div
+      className={`fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-4 ${
+        side ? "desk:items-stretch desk:justify-end" : ""
+      }`}
+    >
       <button
         type="button"
-        className="absolute inset-0 bg-stone-900/40 backdrop-blur-sm transition-opacity phone:backdrop-blur-none"
+        className="absolute inset-0 bg-stone-900/40 backdrop-blur-sm transition-opacity app:backdrop-blur-none"
         aria-label={t("closeDialog")}
         onClick={onClose}
       />
       <div
         className={`${bottomSheetPanel} ${modalSizeClass[size]} ${
           fullHeightMobile ? "h-[calc(100dvh-env(safe-area-inset-top,0px)-1rem)] md:h-auto md:max-h-[90vh]" : ""
-        } transition-transform duration-300 ease-out`}
+        } ${side ? "desk:max-h-none desk:max-w-[26rem]" : ""} transition-transform duration-300 ease-out`}
         style={panelStyle}
         role="dialog"
         aria-modal="true"
@@ -72,17 +79,17 @@ export function Modal({
           <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-stone-300" aria-hidden />
         </div>
         <div
-          className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3 phone:border-transparent phone:px-5 phone:pb-1"
+          className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3 app:border-transparent app:px-5 app:pb-1"
           {...swipeHandlers}
         >
-          <h2 id="modal-title" className="text-base font-semibold tracking-tight text-stone-900 phone:text-[19px] phone:font-bold">
+          <h2 id="modal-title" className="text-base font-semibold tracking-tight text-stone-900 app:text-[19px] app:font-bold">
             {title}
           </h2>
-          <button type="button" onClick={onClose} className={`${iconBtn} phone:bg-[#f0efea] phone:text-stone-900`} aria-label={t("close")}>
+          <button type="button" onClick={onClose} className={`${iconBtn} app:bg-[#f0efea] app:text-stone-900`} aria-label={t("close")}>
             <X className="h-5 w-5" />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto p-4 phone:overscroll-contain phone:px-5 phone:pt-2 phone:pb-6">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 app:overscroll-contain app:px-5 app:pt-2 app:pb-6">{children}</div>
       </div>
     </div>
   );

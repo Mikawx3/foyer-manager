@@ -35,10 +35,6 @@ export function formatShortDate(date: string, locale: string, today: Date = new 
   }).format(d);
 }
 
-export function formatMonthShort(date: Date, locale: string): string {
-  return new Intl.DateTimeFormat(locale, { month: "short" }).format(date);
-}
-
 /** `rate` is out of 100: 68.3 gives "68,3 %" in French. */
 export function formatPercent(rate: number, locale: string): string {
   return new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 }).format(

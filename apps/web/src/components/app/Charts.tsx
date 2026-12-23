@@ -18,7 +18,7 @@ import { useFormat } from "../../hooks/useFormat.ts";
 import { toCategoryChartSlices } from "../../lib/category-stats.ts";
 import { formatMonthLabel, formatMonthShortLabel } from "../../lib/income-stats.ts";
 import { CategoryIcon } from "./CategoryIcon.tsx";
-import { phoneCard, phoneCardTitle, phoneMuted } from "./phone-classes.ts";
+import { panel, panelTitle, mutedText } from "./screen-classes.ts";
 
 /** Checked for colour blindness and contrast; each series is also named in the legend. */
 const SERIES = { income: "#00897b", expenses: "#c2570c", savings: "#2563eb" } as const;
@@ -38,7 +38,7 @@ const tooltipStyle = {
   labelStyle: { color: "#6b645f" },
 } as const;
 
-export function PhoneChartCard({
+export function ChartCard({
   title,
   note,
   isEmpty = false,
@@ -52,12 +52,12 @@ export function PhoneChartCard({
   children: ReactNode;
 }) {
   return (
-    <section className={`${phoneCard} px-4 py-4`}>
-      <h2 className={phoneCardTitle}>{title}</h2>
-      {note && <p className={`mt-1 text-[13px] ${phoneMuted}`}>{note}</p>}
+    <section className={`${panel} px-4 py-4 desk:px-5 desk:py-5`}>
+      <h2 className={panelTitle}>{title}</h2>
+      {note && <p className={`mt-1 text-[13px] ${mutedText}`}>{note}</p>}
       <div className="mt-3 min-w-0">
         {isEmpty ? (
-          <p className={`py-6 text-center text-[15px] ${phoneMuted}`}>{emptyMessage}</p>
+          <p className={`py-6 text-center text-[15px] ${mutedText}`}>{emptyMessage}</p>
         ) : (
           children
         )}
@@ -100,7 +100,7 @@ function useCurrencyTooltip() {
 }
 
 /** Categories from the most to the least expensive. Tapping one shows its expenses. */
-export function PhoneCategoryBars({
+export function CategoryBars({
   byCategory,
   categories,
   categoryLabel,
@@ -128,7 +128,7 @@ export function PhoneCategoryBars({
               type="button"
               aria-pressed={selectedId === undefined ? undefined : selected}
               onClick={() => onSelect(row.categoryId)}
-              className={`flex min-h-[60px] w-full items-center gap-3 rounded-2xl py-1.5 text-left transition active:bg-stone-100 ${
+              className={`flex min-h-[60px] w-full items-center gap-3 rounded-2xl py-1.5 text-left transition active:bg-stone-100 desk:-mx-2 desk:w-[calc(100%+1rem)] desk:px-2 desk:hover:bg-[#f9f8f5] ${
                 selected ? "bg-[#efede7] px-2" : ""
               }`}
             >
@@ -149,7 +149,7 @@ export function PhoneCategoryBars({
                       }}
                     />
                   </span>
-                  <span className={`w-9 shrink-0 text-right text-[13px] tabular-nums ${phoneMuted}`}>
+                  <span className={`w-9 shrink-0 text-right text-[13px] tabular-nums ${mutedText}`}>
                     {formatPercent(Math.round(row.sharePercent))}
                   </span>
                 </span>
@@ -163,7 +163,7 @@ export function PhoneCategoryBars({
 }
 
 /** Spending of the last six months, the chosen one in full colour. */
-export function PhoneSpendingTrend({
+export function SpendingTrend({
   trend,
   month,
 }: {
@@ -171,13 +171,13 @@ export function PhoneSpendingTrend({
   month: string;
 }) {
   const { t } = useTranslation("dashboard");
-  const { t: tPhone } = useTranslation("phone");
+  const { t: tApp } = useTranslation("app");
   const { locale } = useFormat();
   const compact = useCompactCurrency();
   const tooltip = useCurrencyTooltip();
 
   return (
-    <PhoneChartCard
+    <ChartCard
       title={t("monthlyTrend")}
       isEmpty={trend.every((point) => point.total === 0)}
       emptyMessage={t("monthlyTrendEmpty")}
@@ -195,7 +195,7 @@ export function PhoneSpendingTrend({
           <Tooltip
             {...tooltipStyle}
             cursor={{ fill: "#f5f4f0" }}
-            formatter={(value) => [tooltip(value), tPhone("expenses")]}
+            formatter={(value) => [tooltip(value), tApp("expenses")]}
             labelFormatter={(value) => formatMonthLabel(String(value), locale)}
           />
           <Bar dataKey="total" radius={[4, 4, 0, 0]} maxBarSize={24} isAnimationActive={false}>
@@ -212,12 +212,12 @@ export function PhoneSpendingTrend({
           </Bar>
         </BarChart>
       </ResponsiveContainer>
-    </PhoneChartCard>
+    </ChartCard>
   );
 }
 
 /** Income, spending and what is left, month after month. */
-export function PhoneIncomeTrend({ trend }: { trend: IncomeStats["trend"] }) {
+export function IncomeTrend({ trend }: { trend: IncomeStats["trend"] }) {
   const { t } = useTranslation("income");
   const { locale } = useFormat();
   const compact = useCompactCurrency();
@@ -229,7 +229,7 @@ export function PhoneIncomeTrend({ trend }: { trend: IncomeStats["trend"] }) {
   ];
 
   return (
-    <PhoneChartCard
+    <ChartCard
       title={t("stats.trend")}
       isEmpty={trend.every(
         (point) => point.income === 0 && point.expenses === 0 && point.savings === 0,
@@ -274,12 +274,12 @@ export function PhoneIncomeTrend({ trend }: { trend: IncomeStats["trend"] }) {
           ))}
         </LineChart>
       </ResponsiveContainer>
-    </PhoneChartCard>
+    </ChartCard>
   );
 }
 
 /** For each member: what came in, what they spent, what is left. */
-export function PhoneMembersBudget({
+export function MembersBudget({
   rows,
   focusTenantId,
 }: {
@@ -293,7 +293,7 @@ export function PhoneMembersBudget({
     value > 0 && highest > 0 ? `${Math.max(2, (value / highest) * 100)}%` : "0%";
 
   return (
-    <PhoneChartCard
+    <ChartCard
       title={t("stats.budgetVsExpenses")}
       isEmpty={highest === 0}
       emptyMessage={t("noIncome")}
@@ -330,7 +330,7 @@ export function PhoneMembersBudget({
                 </span>
               </div>
             ))}
-            <p className={`mt-1.5 text-[13px] ${phoneMuted}`}>
+            <p className={`mt-1.5 text-[13px] ${mutedText}`}>
               {t("columns.balance")} {formatCurrency(row.balance)}
               {row.income > 0 &&
                 ` · ${t("columns.savingsRate")} ${formatPercent(row.savingsRate)}`}
@@ -338,26 +338,29 @@ export function PhoneMembersBudget({
           </li>
         ))}
       </ul>
-    </PhoneChartCard>
+    </ChartCard>
   );
 }
 
 /** Who is ahead (to the right) and who is behind (to the left) since the beginning. */
-export function PhoneBalancesChart({
+export function BalancesChart({
   balances,
   nameOf,
+  withNote = true,
 }: {
   balances: TenantBalance[];
   nameOf: (tenantId: string) => string | undefined;
+  /** Next to figures of one month: says that these ones count everything since the start. */
+  withNote?: boolean;
 }) {
   const { t } = useTranslation("dashboard");
   const { formatSignedCurrency } = useFormat();
   const highest = Math.max(...balances.map((row) => Math.abs(row.balance)), 0);
 
   return (
-    <PhoneChartCard
+    <ChartCard
       title={t("balancesChart")}
-      note={t("balancesCumulativeNote")}
+      note={withNote ? t("balancesCumulativeNote") : undefined}
       isEmpty={balances.length === 0}
       emptyMessage={t("balancesChartEmpty")}
     >
@@ -397,6 +400,6 @@ export function PhoneBalancesChart({
           );
         })}
       </ul>
-    </PhoneChartCard>
+    </ChartCard>
   );
 }

@@ -85,8 +85,6 @@ export function ExpenseEditModal({
       {splitsQuery.isSuccess && (
         <ExpenseForm
           variant="edit"
-          layout="dialog"
-          showHeading={false}
           householdId={householdId}
           categories={categories}
           tenants={tenants}

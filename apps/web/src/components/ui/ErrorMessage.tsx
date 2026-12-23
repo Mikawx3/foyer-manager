@@ -11,7 +11,7 @@ export function ErrorMessage({ message, onRetry }: ErrorMessageProps) {
 
   return (
     <div
-      className="rounded-lg border border-negative/20 bg-negative/5 px-4 py-3 text-sm text-negative phone:rounded-3xl"
+      className="rounded-lg border border-negative/20 bg-negative/5 px-4 py-3 text-sm text-negative app:rounded-3xl"
       role="alert"
     >
       <p className="font-medium">{t("error")}</p>

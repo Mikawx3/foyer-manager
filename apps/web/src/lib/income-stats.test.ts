@@ -3,7 +3,6 @@ import {
   aggregateIncomeByTenant,
   computeSavingsRate,
   formatMonthShortLabel,
-  savingsRateTone,
   shiftMonth,
 } from "./income-stats.ts";
 
@@ -19,12 +18,6 @@ describe("income-stats", () => {
   it("shiftMonth moves forward and backward", () => {
     expect(shiftMonth("2026-01", 1)).toBe("2026-02");
     expect(shiftMonth("2026-01", -1)).toBe("2025-12");
-  });
-
-  it("savingsRateTone applies thresholds", () => {
-    expect(savingsRateTone(25)).toBe("positive");
-    expect(savingsRateTone(15)).toBe("warning");
-    expect(savingsRateTone(5)).toBe("negative");
   });
 
   it("aggregateIncomeByTenant sums per member", () => {

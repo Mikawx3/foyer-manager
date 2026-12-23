@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { CalculableAmountInput } from "../forms/CalculableAmountInput.tsx";
-import { FormField, phoneFieldClassName } from "../forms/FormField.tsx";
+import { FormField, appFieldClassName } from "../forms/FormField.tsx";
 import { Modal } from "../ui/Modal.tsx";
 import { ConfirmModal } from "../ui/ConfirmModal.tsx";
 import {
@@ -30,7 +30,7 @@ import {
 import { mutationToastHandlers } from "../../lib/toast.ts";
 import { btnPrimary, btnSecondary, inlineError } from "../../lib/ui-classes.ts";
 
-const fieldClass = `w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm phone:py-3 ${phoneFieldClassName}`;
+const fieldClass = `w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm app:py-3 ${appFieldClassName}`;
 
 const LABEL_PRESETS = ["salary", "freelance", "benefits", "other"] as const;
 
@@ -471,13 +471,13 @@ export function IncomeFormModal({
   );
 
   const amountInputClass =
-    "w-full rounded-lg border border-border px-3 py-3 font-mono text-2xl font-semibold phone:rounded-2xl phone:border-transparent phone:bg-[#f0efea] phone:px-4 phone:font-sans phone:tabular-nums";
+    "w-full rounded-lg border border-border px-3 py-3 font-mono text-2xl font-semibold app:rounded-2xl app:border-transparent app:bg-[#f0efea] app:px-4 app:font-sans app:tabular-nums";
 
   return (
     <>
       <Modal title={modalTitle} open={open} onClose={onClose} fullHeightMobile>
         {formMode === "edit-template" && editingTemplate ? (
-          <form className="space-y-4 p-4 phone:p-0" onSubmit={handleUpdateTemplate}>
+          <form className="space-y-4 p-4 app:p-0" onSubmit={handleUpdateTemplate}>
             {labelFields}
             <FormField
               label={t("amount")}
@@ -508,7 +508,7 @@ export function IncomeFormModal({
               <p className={inlineError}>{getApiErrorMessage(mutationError)}</p>
             ) : null}
             <div className="flex flex-wrap gap-2">
-              <button type="submit" className={`${btnPrimary} phone:w-full`} disabled={isPending}>
+              <button type="submit" className={`${btnPrimary} app:w-full`} disabled={isPending}>
                 {tCommon("save")}
               </button>
               <button
@@ -522,7 +522,7 @@ export function IncomeFormModal({
             </div>
           </form>
         ) : formMode === "edit-resolved" && editingResolved ? (
-          <form className="space-y-4 p-4 phone:p-0" onSubmit={handleUpdateResolved}>
+          <form className="space-y-4 p-4 app:p-0" onSubmit={handleUpdateResolved}>
             {editingResolved.source === "template" && (
               <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
                 {t("monthOverride")}
@@ -555,7 +555,7 @@ export function IncomeFormModal({
               <p className={inlineError}>{getApiErrorMessage(mutationError)}</p>
             ) : null}
             <div className="flex flex-wrap gap-2">
-              <button type="submit" className={`${btnPrimary} phone:w-full`} disabled={isPending}>
+              <button type="submit" className={`${btnPrimary} app:w-full`} disabled={isPending}>
                 {tCommon("save")}
               </button>
               {editingResolved.overrideId && (
@@ -571,7 +571,7 @@ export function IncomeFormModal({
             </div>
           </form>
         ) : isRecurringMode ? (
-          <form className="space-y-4 p-4 phone:p-0" onSubmit={handleCreateTemplate}>
+          <form className="space-y-4 p-4 app:p-0" onSubmit={handleCreateTemplate}>
             {tenants.length > 1 && (
               <FormField
                 label={t("member")}
@@ -623,14 +623,14 @@ export function IncomeFormModal({
             {mutationError != null ? (
               <p className={inlineError}>{getApiErrorMessage(mutationError)}</p>
             ) : null}
-            <button type="submit" className={`${btnPrimary} phone:w-full`} disabled={isPending}>
+            <button type="submit" className={`${btnPrimary} app:w-full`} disabled={isPending}>
               {t("addIncome")}
             </button>
           </form>
         ) : (
-          <form className="space-y-4 p-4 phone:p-0" onSubmit={handleCreate}>
+          <form className="space-y-4 p-4 app:p-0" onSubmit={handleCreate}>
             {formMode === "create-month" && (
-              <div className="flex gap-4 rounded-lg border border-border p-3 text-sm phone:rounded-2xl phone:border-transparent phone:bg-[#f0efea] phone:px-4">
+              <div className="flex gap-4 rounded-lg border border-border p-3 text-sm app:rounded-2xl app:border-transparent app:bg-[#f0efea] app:px-4">
                 <label className="flex items-center gap-2">
                   <input
                     type="radio"
@@ -695,7 +695,7 @@ export function IncomeFormModal({
             {mutationError != null ? (
               <p className={inlineError}>{getApiErrorMessage(mutationError)}</p>
             ) : null}
-            <button type="submit" className={`${btnPrimary} phone:w-full`} disabled={isPending}>
+            <button type="submit" className={`${btnPrimary} app:w-full`} disabled={isPending}>
               {t("addIncome")}
             </button>
           </form>

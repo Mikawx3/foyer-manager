@@ -1,13 +1,10 @@
 import type { Category, RecurringExpense, Tenant } from "@foyer/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useFormat } from "../../hooks/useFormat.ts";
-import { useIsDesktop } from "../../hooks/useIsDesktop.ts";
 import { RecurringExpenseForm } from "../forms/RecurringExpenseForm.tsx";
-import { PhoneRecurringList } from "../phone/PhoneRecurringList.tsx";
-import { CategoryBadge } from "../ui/CategoryBadge.tsx";
+import { RecurringList } from "../app/RecurringList.tsx";
 import { ConfirmModal } from "../ui/ConfirmModal.tsx";
 import { EmptyState } from "../ui/EmptyState.tsx";
 import { ErrorMessage } from "../ui/ErrorMessage.tsx";
@@ -24,7 +21,7 @@ import { invalidateAmounts } from "../../lib/invalidate-household.ts";
 import { queryKeys } from "../../lib/query-keys.ts";
 import type { CreateRecurringExpenseForm } from "../../lib/schemas.ts";
 import { mutationToastHandlers } from "../../lib/toast.ts";
-import { amount, btnPrimary, btnSecondary, card } from "../../lib/ui-classes.ts";
+import { btnPrimary } from "../../lib/ui-classes.ts";
 
 function dueStatus(nextDueDate: string): "due" | "overdue" | null {
   const due = new Date(nextDueDate);
@@ -56,8 +53,6 @@ export function RecurringExpensesSection({
   const { t } = useTranslation("recurring");
   const { t: tCommon } = useTranslation("common");
   const { t: tToast } = useTranslation("toast");
-  const { formatCurrency, formatDate } = useFormat();
-  const isDesktop = useIsDesktop();
   const queryClient = useQueryClient();
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<RecurringExpense | null>(null);
@@ -155,9 +150,9 @@ export function RecurringExpensesSection({
   const canAdd = canEdit && tenants.length > 0 && categories.length > 0;
 
   return (
-    <div className="space-y-4">
+    <div className="max-w-4xl space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-stone-600 phone:px-1 phone:text-[15px]">{t("sectionDescription")}</p>
+        <p className="text-sm text-stone-600 app:px-1 app:text-[15px]">{t("sectionDescription")}</p>
         {canAdd && (
           <button
             type="button"
@@ -184,125 +179,16 @@ export function RecurringExpensesSection({
         />
       )}
       {recurringQuery.isSuccess && recurringQuery.data.length > 0 && (
-        <>
-          {!isDesktop && (
-            <PhoneRecurringList
-              items={recurringQuery.data}
-              categoryById={categoryById}
-              dueStatus={dueStatus}
-              canEdit={canEdit}
-              isToggling={toggleActiveMutation.isPending}
-              onEdit={setEditing}
-              onToggle={(item) => toggleActiveMutation.mutate({ id: item.id, active: !item.active })}
-              onDelete={openDeleteConfirm}
-            />
-          )}
-          {isDesktop && (
-          <div className={`${card} overflow-x-auto p-0`}>
-          <table className="min-w-full divide-y divide-border text-sm">
-            <thead className="bg-bg">
-              <tr>
-                <th className="px-4 py-3 text-left font-medium text-stone-700">{t("tableTitle")}</th>
-                <th className="px-4 py-3 text-right font-medium text-stone-700">{t("tableAmount")}</th>
-                <th className="px-4 py-3 text-left font-medium text-stone-700">{t("tableCategory")}</th>
-                <th className="px-4 py-3 text-left font-medium text-stone-700">{t("tablePaidBy")}</th>
-                <th className="px-4 py-3 text-left font-medium text-stone-700">{t("tableFrequency")}</th>
-                <th className="px-4 py-3 text-left font-medium text-stone-700">{t("tableNextDue")}</th>
-                <th className="px-4 py-3 text-left font-medium text-stone-700">{t("tableStatus")}</th>
-                {canEdit && (
-                  <th className="px-4 py-3 text-right font-medium text-stone-700">{t("tableActions")}</th>
-                )}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border bg-surface">
-              {recurringQuery.data.map((item) => {
-                const status = dueStatus(item.nextDueDate);
-                const category = item.category ? categoryById.get(item.category) : undefined;
-                return (
-                  <tr key={item.id}>
-                    <td className="px-4 py-3 font-medium text-stone-900">{item.title}</td>
-                    <td className={`px-4 py-3 text-right ${amount}`}>
-                      {formatCurrency(item.amount)}
-                    </td>
-                    <td className="px-4 py-3 text-stone-600">
-                      {category ? (
-                        <CategoryBadge
-                          name={category.name}
-                          slug={category.slug}
-                          color={category.color}
-                        />
-                      ) : (
-                        tCommon("dash")
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-stone-600">{item.paidBy.name}</td>
-                    <td className="px-4 py-3 text-stone-600">{tCommon(item.frequency)}</td>
-                    <td className="px-4 py-3 text-stone-600">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span>{formatDate(item.nextDueDate)}</span>
-                        {status === "due" && (
-                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
-                            {tCommon("dueToday")}
-                          </span>
-                        )}
-                        {status === "overdue" && (
-                          <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800">
-                            {tCommon("overdue")}
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={
-                          item.active
-                            ? "text-positive text-xs font-medium"
-                            : "text-stone-500 text-xs font-medium"
-                        }
-                      >
-                        {item.active ? tCommon("active") : tCommon("paused")}
-                      </span>
-                    </td>
-                    {canEdit && (
-                    <td className="px-4 py-3">
-                      <div className="flex flex-wrap justify-end gap-2">
-                        <button
-                          type="button"
-                          className={btnSecondary}
-                          disabled={toggleActiveMutation.isPending}
-                          onClick={() =>
-                            toggleActiveMutation.mutate({ id: item.id, active: !item.active })
-                          }
-                        >
-                          {item.active ? tCommon("pause") : tCommon("resume")}
-                        </button>
-                        <button
-                          type="button"
-                          className="rounded p-1 text-stone-400 transition hover:bg-stone-100 hover:text-stone-900"
-                          aria-label={tCommon("editItem", { name: item.title })}
-                          onClick={() => setEditing(item)}
-                        >
-                          <Pencil className="h-4 w-4" strokeWidth={2} />
-                        </button>
-                        <button
-                          type="button"
-                          className="rounded p-1 text-stone-400 transition hover:bg-stone-100 hover:text-negative"
-                          aria-label={tCommon("deleteItem", { name: item.title })}
-                          onClick={() => openDeleteConfirm(item)}
-                        >
-                          <Trash2 className="h-4 w-4" strokeWidth={2} />
-                        </button>
-                      </div>
-                    </td>
-                    )}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-          )}
-        </>
+        <RecurringList
+          items={recurringQuery.data}
+          categoryById={categoryById}
+          dueStatus={dueStatus}
+          canEdit={canEdit}
+          isToggling={toggleActiveMutation.isPending}
+          onEdit={setEditing}
+          onToggle={(item) => toggleActiveMutation.mutate({ id: item.id, active: !item.active })}
+          onDelete={openDeleteConfirm}
+        />
       )}
 
       <Modal title={t("addRecurringExpense")} open={modalOpen} onClose={() => setModalOpen(false)}>

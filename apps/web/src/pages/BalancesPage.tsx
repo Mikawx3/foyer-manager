@@ -1,572 +1,436 @@
 import type { TenantBalance } from "@foyer/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useParams } from "react-router-dom";
-import { BalanceHeadline } from "../components/balances/BalanceHeadline.tsx";
+import { useNavigate, useParams } from "react-router-dom";
+import { BalancesChart, CategoryBars, ChartCard } from "../components/app/Charts.tsx";
+import { MonthPicker } from "../components/app/MonthPicker.tsx";
 import {
-  SettlementModal,
-  type SettlementModalDraft,
-} from "../components/balances/SettlementModal.tsx";
-import { CategoryBreakdownTable } from "../components/stats/CategoryBreakdownTable.tsx";
-import { CategorySpendingChart } from "../components/stats/CategorySpendingChart.tsx";
-import { MonthNavigator } from "../components/stats/MonthNavigator.tsx";
-import { EmptyState } from "../components/ui/EmptyState.tsx";
+  Avatar,
+  Columns,
+  EmptyNote,
+  Screen,
+  ScreenHeader,
+  Segmented,
+} from "../components/app/ScreenUi.tsx";
+import { SettlementSheet } from "../components/app/SettlementSheet.tsx";
+import {
+  bigAmount,
+  mainButton,
+  mutedText,
+  panel,
+  panelTitle,
+  rowAmount,
+  smallButton,
+  smallQuietButton,
+} from "../components/app/screen-classes.ts";
 import { ErrorMessage } from "../components/ui/ErrorMessage.tsx";
-import { ListSkeleton } from "../components/ui/Skeleton.tsx";
+import { Skeleton } from "../components/ui/Skeleton.tsx";
 import { useFormat } from "../hooks/useFormat.ts";
-import { useHouseholdPermissions } from "../hooks/useHouseholdPermissions.ts";
+import { useHouseholdData } from "../hooks/useHouseholdData.ts";
+import { useIsDesktop } from "../hooks/useIsDesktop.ts";
 import {
-  createSettlement,
   deleteSettlement,
   getApiErrorMessage,
   getBalances,
-  getCategories,
   getExpenseStats,
-  getHousehold,
   getSettlements,
-  getTenants,
 } from "../lib/api.ts";
-import { getCategoryDisplayName } from "../lib/category-label.ts";
 import { currentMonthValue } from "../lib/expense-list-filters.ts";
-import { isSoloHousehold } from "../lib/household-mode.ts";
+import { formatShortDate } from "../lib/format.ts";
+import { invalidateAmounts } from "../lib/invalidate-household.ts";
 import { queryKeys } from "../lib/query-keys.ts";
-import { computeSuggestedSettlements } from "../lib/suggested-settlements.ts";
+import { describeSettlement } from "../lib/settlement-view.ts";
+import {
+  computeSuggestedSettlements,
+  type SuggestedSettlement,
+} from "../lib/suggested-settlements.ts";
 import { mutationToastHandlers } from "../lib/toast.ts";
-import { amount, btnPrimary, btnSecondary, card, pageSubtitle, pageTitle } from "../lib/ui-classes.ts";
-import { PhoneBalances } from "./phone/PhoneBalances.tsx";
-import { useIsDesktop } from "../hooks/useIsDesktop.ts";
 
 const UNDO_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-function toDateInputValue(iso?: string): string {
-  const date = iso !== undefined ? new Date(iso) : new Date();
-  return date.toISOString().slice(0, 10);
-}
+type OpenSheet = { suggestion: SuggestedSettlement | null } | null;
 
-function isoFromDateInput(value: string): string {
-  return new Date(`${value}T12:00:00.000Z`).toISOString();
-}
-
-function DesktopBalancesPage() {
-  const { id: householdId = "" } = useParams<{ id: string }>();
-  const queryClient = useQueryClient();
-  const { t } = useTranslation("balances");
+function Balances({ householdId }: { householdId: string }) {
+  const { t } = useTranslation("app");
+  const { t: tBalances } = useTranslation("balances");
   const { t: tCommon } = useTranslation("common");
   const { t: tToast } = useTranslation("toast");
-  const { t: tCategories } = useTranslation("categories");
-  const { t: tStats } = useTranslation("stats");
-  const { formatCurrency, formatDate } = useFormat();
-  const { canEdit } = useHouseholdPermissions(householdId);
+  const { locale, formatCurrency } = useFormat();
+  const navigate = useNavigate();
+  const isDesktop = useIsDesktop();
+  const queryClient = useQueryClient();
+  const data = useHouseholdData(householdId);
+  const { canEdit, isSolo, household, selfTenantId, tenantNameById, activeTenants } = data;
 
-  const [balancePeriod, setBalancePeriod] = useState<"all" | "current">("all");
-  const [categoryMonth, setCategoryMonth] = useState(currentMonthValue);
+  const [period, setPeriod] = useState<"all" | "current">("all");
+  const [month, setMonth] = useState(currentMonthValue);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [modalDraft, setModalDraft] = useState<SettlementModalDraft | null>(null);
-  const [modalAmount, setModalAmount] = useState("");
-  const [modalNote, setModalNote] = useState("");
-  const [modalDate, setModalDate] = useState(toDateInputValue());
-
-  const householdQuery = useQuery({
-    queryKey: queryKeys.household(householdId),
-    queryFn: () => getHousehold(householdId),
-    enabled: Boolean(householdId),
-  });
-
-  const isSolo = householdQuery.data ? isSoloHousehold(householdQuery.data) : false;
-
-  const showPeriodTabs = !isSolo && householdQuery.data?.settlementPeriod !== "none";
-
-  const expenseStatsQuery = useQuery({
-    queryKey: queryKeys.expenseStats(householdId, categoryMonth),
-    queryFn: () => getExpenseStats(householdId, categoryMonth),
-    enabled: Boolean(householdId) && isSolo,
-  });
-
-  const categoriesQuery = useQuery({
-    queryKey: queryKeys.categories(householdId),
-    queryFn: () => getCategories(householdId),
-    enabled: Boolean(householdId) && isSolo,
-  });
+  const [sheet, setSheet] = useState<OpenSheet>(null);
 
   const balancesQuery = useQuery({
-    queryKey: queryKeys.balances(householdId, balancePeriod),
-    queryFn: () => getBalances(householdId, balancePeriod),
-    enabled: Boolean(householdId),
+    queryKey: queryKeys.balances(householdId, period),
+    queryFn: () => getBalances(householdId, period),
+    enabled: !data.isLoading && !isSolo,
   });
-
   const settlementsQuery = useQuery({
     queryKey: queryKeys.settlements(householdId),
     queryFn: () => getSettlements(householdId),
-    enabled: Boolean(householdId),
+    enabled: !data.isLoading && !isSolo,
+  });
+  const statsQuery = useQuery({
+    queryKey: queryKeys.expenseStats(householdId, month),
+    queryFn: () => getExpenseStats(householdId, month),
+    enabled: !data.isLoading && isSolo,
   });
 
-  const tenantsQuery = useQuery({
-    queryKey: queryKeys.tenants(householdId),
-    queryFn: () => getTenants(householdId),
-    enabled: Boolean(householdId),
-  });
-
-  const tenantNameById = useMemo(
-    () => new Map(tenantsQuery.data?.map((tenant) => [tenant.id, tenant.name]) ?? []),
-    [tenantsQuery.data],
-  );
-
-  const tenantColorById = useMemo(
-    () => new Map(tenantsQuery.data?.map((tenant) => [tenant.id, tenant.color]) ?? []),
-    [tenantsQuery.data],
-  );
-
-  const suggestions = useMemo(
-    () => computeSuggestedSettlements(balancesQuery.data ?? []),
-    [balancesQuery.data],
-  );
-
-  const createSettlementMutation = useMutation({
-    mutationFn: (input: {
-      fromTenantId: string;
-      toTenantId: string;
-      amount: number;
-      note?: string;
-      date: string;
-    }) => createSettlement(householdId, input),
-    ...mutationToastHandlers({
-      successMessage: tToast("settlementRecorded"),
-      onSuccess: () => {
-        setModalDraft(null);
-        setModalAmount("");
-        setModalNote("");
-        void queryClient.invalidateQueries({ queryKey: ["balances", householdId] });
-        void queryClient.invalidateQueries({ queryKey: queryKeys.settlements(householdId) });
-        void queryClient.invalidateQueries({ queryKey: queryKeys.household(householdId) });
-      },
-    }),
-  });
-
-  const deleteSettlementMutation = useMutation({
+  const undoMutation = useMutation({
     mutationFn: (settlementId: string) => deleteSettlement(householdId, settlementId),
     ...mutationToastHandlers({
       successMessage: tToast("settlementUndone"),
       onSuccess: () => {
-        void queryClient.invalidateQueries({ queryKey: ["balances", householdId] });
+        invalidateAmounts(queryClient, householdId);
         void queryClient.invalidateQueries({ queryKey: queryKeys.settlements(householdId) });
       },
     }),
   });
 
-  const isLoading = isSolo
-    ? expenseStatsQuery.isLoading || categoriesQuery.isLoading || householdQuery.isLoading
-    : balancesQuery.isLoading || tenantsQuery.isLoading || householdQuery.isLoading;
+  const balances = useMemo(() => balancesQuery.data ?? [], [balancesQuery.data]);
+  const nameOf = (tenantId: string) =>
+    tenantNameById.get(tenantId) ??
+    balances.find((row) => row.tenantId === tenantId)?.tenantName ??
+    tCommon("unknown");
+  const debts = computeSuggestedSettlements(balances).map((suggestion) =>
+    describeSettlement(suggestion, selfTenantId, nameOf),
+  );
+  const single = debts.length === 1 ? debts[0] : undefined;
+  const totalPersonal = balances.reduce((sum, row) => sum + row.personalShare, 0);
 
-  const tenants = tenantsQuery.data ?? [];
+  const error = data.error ?? balancesQuery.error ?? settlementsQuery.error ?? statsQuery.error;
+  const isLoading =
+    data.isLoading ||
+    balancesQuery.isLoading ||
+    settlementsQuery.isLoading ||
+    statsQuery.isLoading;
 
-  const resetModalFields = () => {
-    setModalNote("");
-    setModalDate(toDateInputValue());
+  const detailsOf = (row: TenantBalance): string[] => {
+    const reimbursed = [
+      row.settledAmount > 0 &&
+        tBalances("reimbursedSent", { amount: formatCurrency(row.settledAmount) }),
+      row.settledReceived > 0 &&
+        tBalances("reimbursedReceived", { amount: formatCurrency(row.settledReceived) }),
+    ].filter(Boolean);
+    return [
+      tBalances("advancedOwedShort", {
+        advanced: formatCurrency(row.paidForOthers),
+        due: formatCurrency(row.owedToOthers),
+      }),
+      ...(reimbursed.length > 0
+        ? [`${tBalances("tableReimbursed")} : ${reimbursed.join(" · ")}`]
+        : []),
+      ...(row.personalShare > 0
+        ? [`${tBalances("tablePersonal")} : ${formatCurrency(row.personalShare)}`]
+        : []),
+    ];
   };
 
-  const formatReimbursements = (row: TenantBalance): string => {
-    const parts: string[] = [];
-    if (row.settledAmount > 0) {
-      parts.push(t("reimbursedSent", { amount: formatCurrency(row.settledAmount) }));
-    }
-    if (row.settledReceived > 0) {
-      parts.push(
-        t("reimbursedReceived", { amount: formatCurrency(row.settledReceived) }),
-      );
-    }
-    return parts.length > 0 ? parts.join(" · ") : "—";
-  };
+  const settlements = settlementsQuery.data ?? [];
 
-  const openSuggestedSettlementModal = (
-    fromTenantId: string,
-    toTenantId: string,
-    fromName: string,
-    toName: string,
-    settlementAmount: number,
-  ) => {
-    setModalDraft({
-      mode: "suggested",
-      fromTenantId,
-      toTenantId,
-      fromName,
-      toName,
-    });
-    setModalAmount(String(settlementAmount));
-    resetModalFields();
-  };
+  const periodChoice = !isSolo && household && household.settlementPeriod !== "none" && (
+    <Segmented
+      label={t("period")}
+      value={period}
+      onChange={setPeriod}
+      options={[
+        { value: "current", label: tCommon("thisPeriod") },
+        { value: "all", label: tCommon("allTime") },
+      ]}
+    />
+  );
 
-  const openManualSettlementModal = () => {
-    const firstTenant = tenants[0];
-    const secondTenant = tenants.find((tenant) => tenant.id !== firstTenant?.id);
-    setModalDraft({
-      mode: "manual",
-      fromTenantId: firstTenant?.id ?? "",
-      toTenantId: secondTenant?.id ?? "",
-    });
-    setModalAmount("");
-    resetModalFields();
-  };
+  const actions = canEdit && (
+    <div className="flex flex-col gap-1 desk:mt-6 desk:flex-row desk:flex-wrap desk:justify-center desk:gap-3">
+      {single && (
+        <button
+          type="button"
+          className={`${mainButton} desk:w-auto`}
+          onClick={() => setSheet({ suggestion: single.suggestion })}
+        >
+          {tCommon("markAsPaid")}
+        </button>
+      )}
+      {activeTenants.length >= 2 && (
+        <button
+          type="button"
+          className="min-h-12 text-[15px] font-semibold text-stone-900 active:opacity-70 desk:rounded-full desk:bg-[#efede7] desk:px-6 desk:hover:bg-[#e8e6df]"
+          onClick={() => setSheet({ suggestion: null })}
+        >
+          {t(debts.length > 0 ? "recordAnotherPayment" : "recordPayment")}
+        </button>
+      )}
+    </div>
+  );
 
-  const handleFromChange = (fromTenantId: string) => {
-    if (!modalDraft) {
-      return;
-    }
-    const nextToTenantId =
-      modalDraft.toTenantId === fromTenantId
-        ? (tenants.find((tenant) => tenant.id !== fromTenantId)?.id ?? "")
-        : modalDraft.toTenantId;
-    setModalDraft({
-      ...modalDraft,
-      fromTenantId,
-      toTenantId: nextToTenantId,
-    });
-  };
+  const summary = (
+    <section className="flex flex-col items-center pt-4 pb-2 text-center desk:rounded-3xl desk:bg-surface desk:px-6 desk:pt-8 desk:pb-7">
+      {single ? (
+        <>
+          <Avatar name={single.otherName} size="lg" />
+          <p className="mt-3 text-base font-semibold text-[#57504b]">
+            {t(single.textKey, single.values)}
+          </p>
+          <p className={bigAmount}>{formatCurrency(single.suggestion.amount)}</p>
+        </>
+      ) : (
+        <>
+          <span
+            aria-hidden
+            className="grid h-16 w-16 place-items-center rounded-full bg-surface text-primary desk:bg-[#efede7]"
+          >
+            {debts.length === 0 ? (
+              <Check className="h-8 w-8" strokeWidth={2.4} />
+            ) : (
+              <span className="text-2xl font-bold tabular-nums">{debts.length}</span>
+            )}
+          </span>
+          <p className="mt-3 text-[22px] font-bold tracking-[-0.02em] text-stone-900">
+            {debts.length === 0
+              ? tBalances("summaryAllSettled")
+              : tBalances("summaryMultiple", { count: debts.length })}
+          </p>
+          {debts.length === 0 && (
+            <p className={`mt-1 text-[15px] ${mutedText}`}>
+              {tBalances("summaryAllSettledHint")}
+            </p>
+          )}
+        </>
+      )}
+      {isDesktop && actions}
+    </section>
+  );
+
+  const debtList = debts.length > 1 && (
+    <ul className={`${panel} divide-y divide-[#efede7] px-4 py-1 desk:px-5`}>
+      {debts.map((debt) => (
+        <li key={debt.key} className="py-3.5 xl:flex xl:items-center xl:gap-5">
+          <div className="flex items-center gap-3 xl:min-w-0 xl:flex-1">
+            <Avatar name={debt.otherName} />
+            <span className="min-w-0 flex-1 font-semibold break-words text-stone-900">
+              {t(debt.textKey, debt.values)}
+            </span>
+            <span className={rowAmount}>{formatCurrency(debt.suggestion.amount)}</span>
+          </div>
+          {canEdit && (
+            <div className="mt-2.5 flex justify-end xl:mt-0">
+              <button
+                type="button"
+                className={smallButton}
+                onClick={() => setSheet({ suggestion: debt.suggestion })}
+              >
+                {tCommon("markAsPaid")}
+              </button>
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+
+  const details = (
+    <section className={panel}>
+      <h2 className={`px-4 pt-4 pb-1 desk:px-5 desk:pt-5 ${panelTitle}`}>
+        {tBalances("detailsToggle")}
+      </h2>
+      <ul className="pb-2">
+        {balances.map((row) => (
+          <li
+            key={row.tenantId}
+            className="flex min-h-16 items-start gap-3 px-4 py-2.5 text-stone-900 desk:px-5"
+          >
+            <Avatar name={nameOf(row.tenantId)} />
+            <div className="min-w-0 flex-1">
+              <p className="flex items-baseline justify-between gap-3">
+                <span className="truncate font-semibold">{nameOf(row.tenantId)}</span>
+                <span className={`${rowAmount} ${row.balance > 0 ? "text-primary" : ""}`}>
+                  {row.balance > 0 && "+"}
+                  {formatCurrency(row.balance)}
+                </span>
+              </p>
+              {detailsOf(row).map((line) => (
+                <p key={line} className={`text-[13px] ${mutedText}`}>
+                  {line}
+                </p>
+              ))}
+            </div>
+          </li>
+        ))}
+      </ul>
+      {totalPersonal > 0 && (
+        <p className={`border-t border-[#efede7] px-4 py-3 text-[13px] desk:px-5 ${mutedText}`}>
+          {tBalances("personalNote", { amount: formatCurrency(totalPersonal) })}
+        </p>
+      )}
+    </section>
+  );
+
+  const history = settlements.length > 0 && (
+    <section className={panel}>
+      {isDesktop ? (
+        <h2 className={`px-5 pt-5 pb-1 ${panelTitle}`}>{tBalances("settlementHistory")}</h2>
+      ) : (
+        <button
+          type="button"
+          aria-expanded={historyOpen}
+          className="flex min-h-14 w-full items-center justify-between gap-3 px-4 text-left active:bg-stone-100"
+          onClick={() => setHistoryOpen((open) => !open)}
+        >
+          <span className={panelTitle}>{tBalances("settlementHistory")}</span>
+          <ChevronDown
+            className={`h-5 w-5 transition ${historyOpen ? "rotate-180" : ""}`}
+            strokeWidth={2.2}
+            aria-hidden
+          />
+        </button>
+      )}
+      {(isDesktop || historyOpen) && (
+        <ul className="divide-y divide-[#efede7] px-4 pb-1.5 desk:px-5 desk:pb-3">
+          {settlements.map((settlement) => {
+            const canUndo =
+              canEdit &&
+              Date.now() - new Date(settlement.createdAt).getTime() < UNDO_WINDOW_MS;
+            return (
+              <li key={settlement.id} className="flex items-center gap-3 py-2.5">
+                <div className="min-w-0 flex-1">
+                  <p className="flex items-baseline justify-between gap-3 text-stone-900">
+                    <span className="truncate font-semibold">
+                      {nameOf(settlement.fromTenantId)} → {nameOf(settlement.toTenantId)}
+                    </span>
+                    <span className={rowAmount}>{formatCurrency(settlement.amount)}</span>
+                  </p>
+                  <p className={`text-[13px] break-words ${mutedText}`}>
+                    {formatShortDate(settlement.date, locale)}
+                    {settlement.note &&
+                      ` · ${tCommon("settlementNoteQuote", { note: settlement.note })}`}
+                  </p>
+                </div>
+                {canUndo && (
+                  <button
+                    type="button"
+                    className={smallQuietButton}
+                    disabled={undoMutation.isPending}
+                    onClick={() => undoMutation.mutate(settlement.id)}
+                  >
+                    {tCommon("undo")}
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className={pageTitle}>{t("title")}</h1>
-          <p className={pageSubtitle}>
-            {isSolo ? t("subtitleSolo") : t("subtitleShared")}
-          </p>
-        </div>
-        {canEdit && !isSolo && tenants.length >= 2 && (
-          <button
-            type="button"
-            className={`${btnSecondary} shrink-0 rounded-lg border border-border px-3 py-2`}
-            onClick={openManualSettlementModal}
-          >
-            {tCommon("recordPayment")}
-          </button>
-        )}
-      </div>
+    <Screen>
+      <ScreenHeader
+        title={tBalances("title")}
+        actions={
+          isSolo ? <MonthPicker month={month} onChange={setMonth} /> : isDesktop && periodChoice
+        }
+      />
+      {!isDesktop && periodChoice}
 
-      {showPeriodTabs && (
-        <div className="flex gap-2">
-          <button
-            type="button"
-            className={
-              balancePeriod === "current"
-                ? btnPrimary
-                : `${btnSecondary} rounded-lg border border-border px-3 py-1.5`
-            }
-            onClick={() => setBalancePeriod("current")}
-          >
-            {tCommon("thisPeriod")}
-          </button>
-          <button
-            type="button"
-            className={
-              balancePeriod === "all"
-                ? btnPrimary
-                : `${btnSecondary} rounded-lg border border-border px-3 py-1.5`
-            }
-            onClick={() => setBalancePeriod("all")}
-          >
-            {tCommon("allTime")}
-          </button>
-        </div>
-      )}
-
-      {isSolo && (
-        <MonthNavigator month={categoryMonth} onChange={setCategoryMonth} />
-      )}
-
-      {isLoading && <ListSkeleton rows={3} />}
-      {!isSolo && balancesQuery.isError && (
+      {error && (
         <ErrorMessage
-          message={getApiErrorMessage(balancesQuery.error)}
-          onRetry={() => balancesQuery.refetch()}
-        />
-      )}
-      {isSolo && (expenseStatsQuery.isError || categoriesQuery.isError) && (
-        <ErrorMessage
-          message={getApiErrorMessage(expenseStatsQuery.error ?? categoriesQuery.error)}
+          message={getApiErrorMessage(error)}
           onRetry={() => {
-            void expenseStatsQuery.refetch();
-            void categoriesQuery.refetch();
+            data.refetch();
+            for (const query of isSolo ? [statsQuery] : [balancesQuery, settlementsQuery]) {
+              void query.refetch();
+            }
           }}
         />
       )}
-      {isSolo && expenseStatsQuery.isSuccess && categoriesQuery.isSuccess && expenseStatsQuery.data.byCategory.length === 0 && (
-        <EmptyState
-          title={t("noSpendingTitle")}
-          description={t("noSpendingDescription")}
-        />
-      )}
-      {isSolo && expenseStatsQuery.isSuccess && categoriesQuery.isSuccess && expenseStatsQuery.data.byCategory.length > 0 && (
-        <div className="space-y-4">
-          <CategorySpendingChart
-            title={tStats("spendingByCategory")}
-            emptyMessage={tStats("spendingByCategoryEmpty")}
-            byCategory={expenseStatsQuery.data.byCategory}
-            categories={categoriesQuery.data}
-            getCategoryLabel={(category) => getCategoryDisplayName(category, tCategories)}
-          />
-          <CategoryBreakdownTable
-            householdId={householdId}
-            month={categoryMonth}
-            byCategory={expenseStatsQuery.data.byCategory}
-            categories={categoriesQuery.data}
-            getCategoryLabel={(category) => getCategoryDisplayName(category, tCategories)}
-          />
-        </div>
-      )}
-      {!isSolo && balancesQuery.isSuccess && balancesQuery.data.length === 0 && (
-        <EmptyState
-          title={t("noBalanceDataTitle")}
-          description={t("noBalanceDataDescription")}
-        />
-      )}
-      {!isSolo && balancesQuery.isSuccess && balancesQuery.data.length > 0 && (
+      {isLoading && !error && (
         <>
-          <BalanceHeadline
-            balances={balancesQuery.data}
-            suggestions={suggestions}
-            tenantNameById={tenantNameById}
-            onSettle={canEdit ? openSuggestedSettlementModal : undefined}
-          />
-
-          <section className="space-y-3">
-            <h2 className="text-base font-semibold text-stone-900">
-              {t("detailsToggle")}
-            </h2>
-
-            <ul className="space-y-3 md:hidden">
-              {balancesQuery.data.map((row) => {
-                const memberName =
-                  row.tenantName || tenantNameById.get(row.tenantId) || row.tenantId;
-                const memberColor = tenantColorById.get(row.tenantId);
-                return (
-                  <li key={row.tenantId} className={card}>
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <span className="inline-flex items-center gap-2 font-medium text-stone-900">
-                          {memberColor && (
-                            <span
-                              className="h-3 w-3 shrink-0 rounded-full"
-                              style={{ backgroundColor: memberColor }}
-                            />
-                          )}
-                          {memberName}
-                        </span>
-                        <p
-                          className={`mt-2 text-xl font-mono tabular-nums font-bold ${
-                            row.balance >= 0 ? "text-positive" : "text-negative"
-                          }`}
-                        >
-                          {formatCurrency(row.balance)}
-                        </p>
-                        <p className="mt-1 text-sm text-stone-600">
-                          {t("advancedOwedShort", {
-                            advanced: formatCurrency(row.paidForOthers),
-                            due: formatCurrency(row.owedToOthers),
-                          })}
-                        </p>
-                        <p className="mt-1 text-sm text-stone-500">
-                          {formatReimbursements(row)}
-                        </p>
-                      </div>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-
-            <div className={`${card} hidden overflow-hidden p-0 md:block`}>
-              <table className="min-w-full divide-y divide-border text-sm">
-                <thead className="bg-bg">
-                  <tr>
-                    <th className="px-4 py-3 text-left font-medium text-stone-700">{t("tableMember")}</th>
-                    <th className="px-4 py-3 text-right font-medium text-stone-700">{t("tableAdvanced")}</th>
-                    <th className="px-4 py-3 text-right font-medium text-stone-700">{t("tableDue")}</th>
-                    <th className="px-4 py-3 text-right font-medium text-stone-700">{t("tableReimbursed")}</th>
-                    <th className="px-4 py-3 text-right font-medium text-stone-500">{t("tablePersonal")}</th>
-                    <th className="px-4 py-3 text-right font-medium text-stone-700">{t("tableBalance")}</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border bg-surface">
-                  {balancesQuery.data.map((row) => (
-                    <tr key={row.tenantId}>
-                      <td className="px-4 py-3 font-medium text-stone-900">
-                        {row.tenantName || tenantNameById.get(row.tenantId) || row.tenantId}
-                      </td>
-                      <td className={`px-4 py-3 text-right text-stone-600 ${amount}`}>
-                        {formatCurrency(row.paidForOthers)}
-                      </td>
-                      <td className={`px-4 py-3 text-right text-stone-600 ${amount}`}>
-                        {formatCurrency(row.owedToOthers)}
-                      </td>
-                      <td className="px-4 py-3 text-right text-sm text-stone-600">
-                        {formatReimbursements(row)}
-                      </td>
-                      <td className={`px-4 py-3 text-right text-stone-400 ${amount}`}>
-                        {formatCurrency(row.personalShare)}
-                      </td>
-                      <td
-                        className={`px-4 py-3 text-right font-mono tabular-nums font-bold ${
-                          row.balance >= 0 ? "text-positive" : "text-negative"
-                        }`}
-                      >
-                        {formatCurrency(row.balance)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
+          <Skeleton className="h-64 w-full" />
+          <Skeleton className="h-44 w-full" />
         </>
       )}
 
-      {!isSolo && balancesQuery.isSuccess && suggestions.length > 1 && (
-        <section className={card}>
-          <h2 className="text-base font-semibold text-stone-900">{t("suggestedSettlements")}</h2>
-          <ul className="mt-3 space-y-2">
-            {suggestions.map((suggestion) => {
-              const fromName =
-                tenantNameById.get(suggestion.fromTenantId) ?? suggestion.fromTenantId;
-              const toName = tenantNameById.get(suggestion.toTenantId) ?? suggestion.toTenantId;
-              return (
-                <li
-                  key={`${suggestion.fromTenantId}-${suggestion.toTenantId}-${suggestion.amount}`}
-                  className="flex flex-col gap-2 rounded-lg border border-border bg-bg px-3 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between"
-                >
-                  <span className="text-sm text-stone-800">
-                    {tCommon("shouldPay", {
-                      fromName,
-                      toName,
-                      amount: formatCurrency(suggestion.amount),
-                    })}
-                  </span>
-                  {canEdit && (
-                  <button
-                    type="button"
-                    className={`${btnPrimary} w-full sm:w-auto`}
-                    onClick={() =>
-                      openSuggestedSettlementModal(
-                        suggestion.fromTenantId,
-                        suggestion.toTenantId,
-                        fromName,
-                        toName,
-                        suggestion.amount,
-                      )
-                    }
-                  >
-                    {tCommon("markAsPaid")}
-                  </button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+      {isSolo && !isLoading && !error && (
+        <ChartCard
+          title={t("whereMoneyGoes")}
+          isEmpty={(statsQuery.data?.byCategory.length ?? 0) === 0}
+          emptyMessage={t("nothingThisMonth")}
+        >
+          <CategoryBars
+            byCategory={statsQuery.data?.byCategory ?? []}
+            categories={data.categories}
+            categoryLabel={data.categoryLabel}
+            onSelect={(categoryId) =>
+              navigate(
+                `/households/${householdId}/expenses?month=${month}&categoryId=${categoryId}`,
+              )
+            }
+          />
+        </ChartCard>
+      )}
+
+      {!isSolo && !isLoading && !error && balances.length === 0 && (
+        <section className={panel}>
+          <EmptyNote
+            title={tBalances("noBalanceDataTitle")}
+            description={tBalances("noBalanceDataDescription")}
+          />
         </section>
       )}
 
-      {!isSolo && settlementsQuery.isSuccess && settlementsQuery.data.length > 0 && (
-        <section className={card}>
-          <button
-            type="button"
-            className="flex w-full items-center gap-2 text-left text-base font-semibold text-stone-900"
-            onClick={() => setHistoryOpen((open) => !open)}
-          >
-            {historyOpen ? (
-              <ChevronDown className="h-4 w-4" aria-hidden />
-            ) : (
-              <ChevronRight className="h-4 w-4" aria-hidden />
-            )}
-            {t("settlementHistory")}
-          </button>
-          {historyOpen && (
-            <ul className="mt-3 space-y-2">
-              {settlementsQuery.data.map((settlement) => {
-                const fromName =
-                  tenantNameById.get(settlement.fromTenantId) ?? settlement.fromTenantId;
-                const toName =
-                  tenantNameById.get(settlement.toTenantId) ?? settlement.toTenantId;
-                const canUndo =
-                  canEdit &&
-                  Date.now() - new Date(settlement.createdAt).getTime() < UNDO_WINDOW_MS;
+      {!isSolo &&
+        !isLoading &&
+        !error &&
+        balances.length > 0 &&
+        (isDesktop ? (
+          <Columns
+            main={
+              <>
+                {summary}
+                {debtList}
+                {details}
+              </>
+            }
+            side={
+              <>
+                <BalancesChart balances={balances} nameOf={nameOf} withNote={false} />
+                {history}
+              </>
+            }
+          />
+        ) : (
+          <>
+            {summary}
+            {debtList}
+            {actions}
+            {details}
+            {history}
+          </>
+        ))}
 
-                return (
-                  <li
-                    key={settlement.id}
-                    className="flex items-start justify-between gap-3 rounded-lg border border-border bg-bg px-3 py-3 text-sm"
-                  >
-                    <span className="min-w-0 flex-1 text-stone-800">
-                      {tCommon("settlementHistoryEntry", {
-                        date: formatDate(settlement.date),
-                        fromName,
-                        toName,
-                        amount: formatCurrency(settlement.amount),
-                      })}
-                      {settlement.note !== null && settlement.note !== "" && (
-                        <span className="text-stone-500">
-                          {" "}
-                          {tCommon("settlementNoteQuote", { note: settlement.note })}
-                        </span>
-                      )}
-                    </span>
-                    {canUndo && (
-                      <button
-                        type="button"
-                        className={`${btnSecondary} shrink-0`}
-                        disabled={deleteSettlementMutation.isPending}
-                        onClick={() => deleteSettlementMutation.mutate(settlement.id)}
-                      >
-                        {tCommon("undo")}
-                      </button>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
+      {sheet && (
+        <SettlementSheet
+          householdId={householdId}
+          data={data}
+          suggestion={sheet.suggestion}
+          onClose={() => setSheet(null)}
+        />
       )}
-
-      {!isSolo && (
-      <SettlementModal
-        isOpen={modalDraft !== null}
-        draft={modalDraft}
-        tenants={tenants.map((tenant) => ({ id: tenant.id, name: tenant.name }))}
-        amount={modalAmount}
-        note={modalNote}
-        date={modalDate}
-        onFromChange={handleFromChange}
-        onToChange={(toTenantId) => {
-          if (modalDraft) {
-            setModalDraft({ ...modalDraft, toTenantId });
-          }
-        }}
-        onAmountChange={setModalAmount}
-        onNoteChange={setModalNote}
-        onDateChange={setModalDate}
-        onConfirm={(parsedAmount) => {
-          if (!modalDraft) {
-            return;
-          }
-          createSettlementMutation.mutate({
-            fromTenantId: modalDraft.fromTenantId,
-            toTenantId: modalDraft.toTenantId,
-            amount: parsedAmount,
-            ...(modalNote.trim() !== "" && { note: modalNote.trim() }),
-            date: isoFromDateInput(modalDate),
-          });
-        }}
-        onCancel={() => setModalDraft(null)}
-        isLoading={createSettlementMutation.isPending}
-      />
-      )}
-    </div>
+    </Screen>
   );
 }
 
 export function BalancesPage() {
-  const { id: householdId = "" } = useParams<{ id: string }>();
-  const isDesktop = useIsDesktop();
-  return isDesktop ? <DesktopBalancesPage /> : <PhoneBalances key={householdId} householdId={householdId} />;
+  const { id = "" } = useParams<{ id: string }>();
+  return <Balances key={id} householdId={id} />;
 }

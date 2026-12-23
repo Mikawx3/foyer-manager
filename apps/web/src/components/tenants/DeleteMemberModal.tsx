@@ -19,7 +19,7 @@ interface DeleteMemberModalProps {
 }
 
 const dangerButtonClass =
-  "inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-base font-medium text-white hover:bg-red-700 active:scale-[0.98] active:opacity-90 disabled:opacity-50 md:w-auto md:text-sm";
+  "inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-base font-medium text-white hover:bg-red-700 active:scale-[0.98] active:opacity-90 disabled:opacity-50 md:w-auto md:text-sm app:min-h-12 app:rounded-full app:px-6 app:font-bold";
 
 export function DeleteMemberModal({
   isOpen,

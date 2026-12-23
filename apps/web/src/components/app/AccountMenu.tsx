@@ -13,8 +13,8 @@ import { ConfirmModal } from "../ui/ConfirmModal.tsx";
 import { LanguageSwitcher } from "../ui/LanguageSwitcher.tsx";
 import { Modal } from "../ui/Modal.tsx";
 import { useKeepAccess } from "./KeepAccess.tsx";
-import { PhoneAvatar, PhoneIconCircle } from "./PhoneUi.tsx";
-import { phoneMuted } from "./phone-classes.ts";
+import { Avatar, IconCircle } from "./ScreenUi.tsx";
+import { mutedText } from "./screen-classes.ts";
 
 function MenuItem({
   icon: Icon,
@@ -30,29 +30,32 @@ function MenuItem({
       <button
         type="button"
         onClick={onClick}
-        className="flex min-h-14 w-full items-center gap-3 rounded-2xl px-1 text-left font-semibold text-stone-900 active:bg-stone-100"
+        className="flex min-h-14 w-full items-center gap-3 rounded-2xl px-1 text-left font-semibold text-stone-900 hover:bg-stone-100 active:bg-stone-100"
       >
-        <PhoneIconCircle>
+        <IconCircle>
           <Icon className="h-5 w-5" strokeWidth={2} />
-        </PhoneIconCircle>
+        </IconCircle>
         {label}
       </button>
     </li>
   );
 }
 
-/** Round button of the home screen: who is looking, the settings, the language, signing out. */
-export function PhoneAccountButton({
+/** Who is looking, the settings, the language, signing out. Opens from a round button. */
+export function AccountMenu({
   householdId,
   data,
+  withName = false,
 }: {
   householdId: string;
   data: HouseholdData;
+  /** In the menu of a computer there is room for the name next to the round button. */
+  withName?: boolean;
 }) {
   const { t } = useTranslation("nav");
   const { t: tAuth } = useTranslation("auth");
   const { t: tCommon } = useTranslation("common");
-  const { t: tPhone } = useTranslation("phone");
+  const { t: tApp } = useTranslation("app");
   const navigate = useNavigate();
   const localize = useLocalizePath();
   const queryClient = useQueryClient();
@@ -62,6 +65,11 @@ export function PhoneAccountButton({
   const [confirmEverywhere, setConfirmEverywhere] = useState(false);
   const { isGuest, household, tenantNameById, selfTenantId, canEdit } = data;
   const selfName = selfTenantId ? tenantNameById.get(selfTenantId) : undefined;
+  const initial = selfName ? (
+    <span aria-hidden>{selfName.charAt(0).toUpperCase()}</span>
+  ) : (
+    <Settings className="h-5 w-5" strokeWidth={2} aria-hidden />
+  );
 
   const go = (path: string) => {
     setOpen(false);
@@ -92,22 +100,31 @@ export function PhoneAccountButton({
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         aria-label={t("accountMenu")}
-        className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-surface text-base font-bold text-stone-900 transition active:scale-95"
+        className={
+          withName
+            ? "flex min-h-14 w-full items-center gap-3 rounded-full px-2 text-left text-[15px] font-semibold text-stone-900 transition hover:bg-[#efede7]"
+            : "grid h-11 w-11 shrink-0 place-items-center rounded-full bg-surface text-base font-bold text-stone-900 transition active:scale-95"
+        }
       >
-        {selfName ? (
-          <span aria-hidden>{selfName.charAt(0).toUpperCase()}</span>
+        {withName ? (
+          <>
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface font-bold">
+              {initial}
+            </span>
+            <span className="truncate">{selfName ?? tApp("account")}</span>
+          </>
         ) : (
-          <Settings className="h-5 w-5" strokeWidth={2} aria-hidden />
+          initial
         )}
       </button>
-      <Modal title={tPhone("account")} open={open} onClose={() => setOpen(false)}>
+      <Modal title={tApp("account")} open={open} onClose={() => setOpen(false)}>
         <div className="space-y-4">
           {selfName && (
             <div className="flex items-center gap-3 px-1">
-              <PhoneAvatar name={selfName} />
+              <Avatar name={selfName} />
               <div className="min-w-0">
                 <p className="truncate font-bold text-stone-900">{selfName}</p>
-                <p className={`truncate text-sm ${phoneMuted}`}>{household?.name}</p>
+                <p className={`truncate text-sm ${mutedText}`}>{household?.name}</p>
               </div>
             </div>
           )}
@@ -124,7 +141,7 @@ export function PhoneAccountButton({
             )}
             <MenuItem
               icon={Settings}
-              label={canEdit ? tPhone("householdSettings") : t("members")}
+              label={canEdit ? tApp("householdSettings") : t("members")}
               onClick={() => go(`/households/${householdId}/settings`)}
             />
             <MenuItem icon={House} label={t("allHouseholds")} onClick={() => go("/households")} />
@@ -142,7 +159,7 @@ export function PhoneAccountButton({
             )}
           </ul>
           <div className="flex items-center justify-between gap-3 px-1">
-            <span className="font-semibold text-stone-900">{tPhone("language")}</span>
+            <span className="font-semibold text-stone-900">{tApp("language")}</span>
             <LanguageSwitcher compact />
           </div>
         </div>

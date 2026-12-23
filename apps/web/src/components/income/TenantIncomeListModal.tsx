@@ -55,15 +55,15 @@ export function TenantIncomeListModal({
       open={open}
       onClose={onClose}
     >
-      <div className="space-y-3 p-4 phone:p-0">
+      <div className="space-y-3 p-4 app:p-0">
         {tenantIncomes.length === 0 ? (
           <p className="text-sm text-stone-600">{t("noIncome")}</p>
         ) : (
-          <ul className="divide-y divide-border rounded-lg border border-border phone:rounded-none phone:border-0">
+          <ul className="divide-y divide-border rounded-lg border border-border app:rounded-none app:border-0">
             {tenantIncomes.map((income) => (
               <li
                 key={`${income.id}-${income.source}`}
-                className="flex items-center justify-between gap-3 px-3 py-3 phone:px-0"
+                className="flex items-center justify-between gap-3 px-3 py-3 app:px-0"
               >
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-stone-900">{income.label}</p>

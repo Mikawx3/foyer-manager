@@ -5,7 +5,7 @@ import { useFormat } from "../../hooks/useFormat.ts";
 import type { HouseholdData } from "../../hooks/useHouseholdData.ts";
 import { formatShortDate } from "../../lib/format.ts";
 import { CategoryIcon } from "./CategoryIcon.tsx";
-import { phoneAmount, phoneMuted, phoneRow } from "./phone-classes.ts";
+import { rowAmount, mutedText, listRow } from "./screen-classes.ts";
 
 /** One line of a list of expenses. Everything else about it opens on tap. */
 export function ExpenseRow({
@@ -19,15 +19,16 @@ export function ExpenseRow({
 }) {
   const { t } = useTranslation("recurring");
   const { locale, formatCurrency } = useFormat();
+  const category = data.categoryById.get(expense.categoryId);
   const payer = data.isSolo ? undefined : data.tenantNameById.get(expense.paidByTenantId);
 
   return (
     <li>
-      <button type="button" className={`${phoneRow} min-h-[58px]`} onClick={() => onOpen(expense)}>
-        <CategoryIcon category={data.categoryById.get(expense.categoryId)} />
+      <button type="button" className={`${listRow} min-h-[58px]`} onClick={() => onOpen(expense)}>
+        <CategoryIcon category={category} />
         <span className="min-w-0 flex-1">
           <span className="block truncate font-semibold">{expense.description}</span>
-          <span className={`flex items-center gap-1.5 text-[13px] ${phoneMuted}`}>
+          <span className={`flex items-center gap-1.5 text-[13px] ${mutedText}`}>
             <span className="truncate">
               {formatShortDate(expense.date, locale)}
               {payer && ` · ${payer}`}
@@ -42,7 +43,14 @@ export function ExpenseRow({
             )}
           </span>
         </span>
-        <span className={phoneAmount}>{formatCurrency(expense.amount)}</span>
+        {category && (
+          <span className={`hidden w-36 shrink-0 truncate text-sm xl:block ${mutedText}`}>
+            {data.categoryLabel(category)}
+          </span>
+        )}
+        <span className={`${rowAmount} desk:min-w-24 desk:text-right`}>
+          {formatCurrency(expense.amount)}
+        </span>
       </button>
     </li>
   );

@@ -7,18 +7,6 @@ export function computeSavingsRate(totalIncome: number, totalExpenses: number): 
   return ((totalIncome - totalExpenses) / totalIncome) * 100;
 }
 
-export type SavingsRateTone = "positive" | "warning" | "negative";
-
-export function savingsRateTone(rate: number): SavingsRateTone {
-  if (rate > 20) {
-    return "positive";
-  }
-  if (rate >= 10) {
-    return "warning";
-  }
-  return "negative";
-}
-
 export function shiftMonth(month: string, delta: number): string {
   const [yearStr, monthStr] = month.split("-");
   let year = Number(yearStr);

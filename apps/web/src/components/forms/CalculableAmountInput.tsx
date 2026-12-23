@@ -37,6 +37,7 @@ interface CalculableAmountInputProps {
   showHint?: boolean;
   /** Shows the amount with the decimal mark of the reader's language. */
   localized?: boolean;
+  autoFocus?: boolean;
 }
 
 function parsePlainAmount(input: string): number | null {
@@ -66,6 +67,7 @@ export const CalculableAmountInput = forwardRef<
     "aria-invalid": ariaInvalid = false,
     showHint = true,
     localized = false,
+    autoFocus = false,
   },
   ref,
 ) {
@@ -231,6 +233,7 @@ export const CalculableAmountInput = forwardRef<
         autoComplete="off"
         spellCheck={false}
         enterKeyHint="done"
+        autoFocus={autoFocus}
         className={`${className ?? inputClassName} tabular-nums ${
           invalid || ariaInvalid ? "border-negative focus:border-negative focus:ring-negative/30" : ""
         }`}

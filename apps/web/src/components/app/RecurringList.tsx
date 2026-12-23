@@ -7,10 +7,10 @@ import { getCategoryDisplayName } from "../../lib/category-label.ts";
 import { formatShortDate } from "../../lib/format.ts";
 import { Modal } from "../ui/Modal.tsx";
 import { CategoryIcon } from "./CategoryIcon.tsx";
-import { PhoneDetailLine } from "./PhoneUi.tsx";
-import { phoneAmount, phoneCard, phoneMuted, phoneQuiet, phoneRow } from "./phone-classes.ts";
+import { DetailLine } from "./ScreenUi.tsx";
+import { rowAmount, panel, mutedText, quietButton, listRow } from "./screen-classes.ts";
 
-interface PhoneRecurringListProps {
+interface RecurringListProps {
   items: RecurringExpense[];
   categoryById: Map<string, Category>;
   dueStatus: (nextDueDate: string) => "due" | "overdue" | null;
@@ -22,7 +22,7 @@ interface PhoneRecurringListProps {
 }
 
 /** Recurring expenses as short lines; the details and the actions open on tap. */
-export function PhoneRecurringList({
+export function RecurringList({
   items,
   categoryById,
   dueStatus,
@@ -31,7 +31,7 @@ export function PhoneRecurringList({
   onEdit,
   onToggle,
   onDelete,
-}: PhoneRecurringListProps) {
+}: RecurringListProps) {
   const { t } = useTranslation("recurring");
   const { t: tCommon } = useTranslation("common");
   const { t: tCategories } = useTranslation("categories");
@@ -56,25 +56,25 @@ export function PhoneRecurringList({
 
   return (
     <>
-      <ul className={`${phoneCard} py-1.5`}>
+      <ul className={`${panel} py-1.5`}>
         {items.map((item) => {
           const status = statusText(item);
           return (
             <li key={item.id}>
               <button
                 type="button"
-                className={`${phoneRow} min-h-[58px]`}
+                className={`${listRow} min-h-[58px]`}
                 onClick={() => setOpenedId(item.id)}
               >
                 <CategoryIcon category={item.category ? categoryById.get(item.category) : undefined} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold">{item.title}</span>
-                  <span className={`block truncate text-[13px] ${phoneMuted}`}>
+                  <span className={`block truncate text-[13px] ${mutedText}`}>
                     {status && <span className="font-semibold text-[#8a4a05]">{status} · </span>}
                     {tCommon(item.frequency)} · {formatShortDate(item.nextDueDate, locale)}
                   </span>
                 </span>
-                <span className={phoneAmount}>{formatCurrency(item.amount)}</span>
+                <span className={rowAmount}>{formatCurrency(item.amount)}</span>
               </button>
             </li>
           );
@@ -82,7 +82,7 @@ export function PhoneRecurringList({
       </ul>
 
       {opened && (
-        <Modal title={t("isRecurring")} open onClose={() => setOpenedId(null)}>
+        <Modal title={t("isRecurring")} open onClose={() => setOpenedId(null)} side>
           <div className="space-y-4">
             <div className="flex flex-col items-center text-center">
               <CategoryIcon category={openedCategory} size="lg" />
@@ -94,31 +94,31 @@ export function PhoneRecurringList({
               </p>
             </div>
             <dl className="rounded-3xl bg-[#f5f4f0] px-4 py-2">
-              <PhoneDetailLine label={t("tableFrequency")}>
+              <DetailLine label={t("tableFrequency")}>
                 {tCommon(opened.frequency)}
-              </PhoneDetailLine>
-              <PhoneDetailLine label={t("tableNextDue")}>
+              </DetailLine>
+              <DetailLine label={t("tableNextDue")}>
                 {formatDate(opened.nextDueDate)}
-              </PhoneDetailLine>
-              <PhoneDetailLine label={t("tableStatus")}>
+              </DetailLine>
+              <DetailLine label={t("tableStatus")}>
                 {statusText(opened) ?? tCommon("active")}
-              </PhoneDetailLine>
-              <PhoneDetailLine label={t("tableCategory")}>
+              </DetailLine>
+              <DetailLine label={t("tableCategory")}>
                 {openedCategory
                   ? getCategoryDisplayName(openedCategory, tCategories)
                   : tCommon("dash")}
-              </PhoneDetailLine>
-              <PhoneDetailLine label={t("tablePaidBy")}>{opened.paidBy.name}</PhoneDetailLine>
+              </DetailLine>
+              <DetailLine label={t("tablePaidBy")}>{opened.paidBy.name}</DetailLine>
             </dl>
             {canEdit && (
               <div className="space-y-2.5">
-                <button type="button" className={phoneQuiet} onClick={() => act(onEdit)}>
+                <button type="button" className={quietButton} onClick={() => act(onEdit)}>
                   <Pencil className="h-[18px] w-[18px]" strokeWidth={2} aria-hidden />
                   {tCommon("edit")}
                 </button>
                 <button
                   type="button"
-                  className={phoneQuiet}
+                  className={quietButton}
                   disabled={isToggling}
                   onClick={() => act(onToggle)}
                 >
@@ -131,7 +131,7 @@ export function PhoneRecurringList({
                 </button>
                 <button
                   type="button"
-                  className={`${phoneQuiet} text-[#b01c3a]`}
+                  className={`${quietButton} text-[#b01c3a]`}
                   onClick={() => act(onDelete)}
                 >
                   <Trash2 className="h-[18px] w-[18px]" strokeWidth={2} aria-hidden />

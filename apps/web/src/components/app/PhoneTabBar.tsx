@@ -1,23 +1,16 @@
-import { ArrowRightLeft, ChartPie, House, Plus, ReceiptText, Users, type LucideIcon } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { NavLink } from "react-router-dom";
-import { phoneTabPath, type PhoneTab } from "../../lib/phone-tabs.ts";
+import { householdTabPath, type HouseholdTab } from "../../lib/household-tabs.ts";
 import { useAddExpense } from "./AddExpense.tsx";
+import { TAB_LOOK } from "./tab-look.ts";
 
-const TAB_LOOK: Record<PhoneTab, { labelKey: string; icon: LucideIcon }> = {
-  dashboard: { labelKey: "home", icon: House },
-  expenses: { labelKey: "expenses", icon: ReceiptText },
-  balances: { labelKey: "balances", icon: ArrowRightLeft },
-  income: { labelKey: "budget", icon: ChartPie },
-  "settings/members": { labelKey: "members", icon: Users },
-};
-
-function TabLink({ householdId, tab }: { householdId: string; tab: PhoneTab }) {
-  const { t } = useTranslation("phone");
+function TabLink({ householdId, tab }: { householdId: string; tab: HouseholdTab }) {
+  const { t } = useTranslation("app");
   const { labelKey, icon: Icon } = TAB_LOOK[tab];
   return (
     <NavLink
-      to={phoneTabPath(householdId, tab)}
+      to={householdTabPath(householdId, tab)}
       className={({ isActive }) =>
         `flex h-[60px] min-w-0 flex-col items-center justify-center gap-1 rounded-[30px] text-xs transition active:scale-95 max-[359px]:text-[11px] max-[359px]:tracking-[-0.02em] ${
           isActive ? "font-bold text-stone-900" : "font-medium text-[#6b645f]"
@@ -34,7 +27,7 @@ function TabLink({ householdId, tab }: { householdId: string; tab: PhoneTab }) {
   );
 }
 
-export function PhoneTabBar({ householdId, tabs }: { householdId: string; tabs: PhoneTab[] }) {
+export function PhoneTabBar({ householdId, tabs }: { householdId: string; tabs: HouseholdTab[] }) {
   const { t } = useTranslation("nav");
   const { t: tExpenses } = useTranslation("expenses");
   const { canAdd, open } = useAddExpense();
@@ -43,11 +36,11 @@ export function PhoneTabBar({ householdId, tabs }: { householdId: string; tabs: 
     <>
       <div
         aria-hidden
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-30 h-14 bg-bg lg:hidden"
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-30 h-14 bg-bg"
       />
       <nav
         aria-label={t("mainNavigation")}
-        className="fixed inset-x-4 bottom-[max(18px,env(safe-area-inset-bottom,0px))] z-40 mx-auto grid h-[72px] max-w-lg grid-cols-5 items-center rounded-[36px] bg-surface px-2 shadow-[0_8px_24px_rgba(28,25,23,0.12)] lg:hidden"
+        className="fixed inset-x-4 bottom-[max(18px,env(safe-area-inset-bottom,0px))] z-40 mx-auto grid h-[72px] max-w-lg grid-cols-5 items-center rounded-[36px] bg-surface px-2 shadow-[0_8px_24px_rgba(28,25,23,0.12)]"
       >
         {tabs.slice(0, 2).map((tab) => (
           <TabLink key={tab} householdId={householdId} tab={tab} />
