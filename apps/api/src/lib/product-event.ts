@@ -5,7 +5,7 @@ export type ProductEvent =
   | { name: "guest_converted" }
   | { name: "household_created"; type: "solo" | "shared" }
   | { name: "invite_created" }
-  | { name: "bank_connected" }
+  | { name: "bank_connected"; accounts: number; skippedAccounts: number }
   | { name: "bank_transaction_imported" };
 
 /** One JSON line per event, searchable in the hosting logs. Never include personal data. */

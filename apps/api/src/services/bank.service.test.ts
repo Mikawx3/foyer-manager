@@ -167,6 +167,63 @@ describe("BankService.completeConnection", () => {
     expect(client.getTransactions).toHaveBeenCalledWith("uid-1", "2026-11-20", undefined);
   });
 
+  it("keeps the usable accounts when the bank lists one without access", async () => {
+    const repo = makeRepo({
+      findConnection: vi.fn().mockResolvedValue(connection({ status: "pending", sessionId: null })),
+      activateConnection: vi.fn().mockResolvedValue(connection()),
+    });
+    const client = makeClient({
+      createSession: vi.fn().mockResolvedValue({
+        session_id: "sess-1",
+        accounts: [
+          { name: "Carte", currency: "EUR" },
+          { uid: null, name: "Livret", currency: "EUR" },
+          { uid: "uid-1", currency: "EUR" },
+        ],
+        access: { valid_until: "2027-03-20T10:00:00Z" },
+      }),
+    });
+
+    const result = await makeService(repo, client).completeConnection(userId, {
+      state: await signBankState("conn-1"),
+      code: "code-1",
+    });
+
+    expect(result.outcome).toBe("connected");
+    expect(repo.activateConnection).toHaveBeenCalledWith(
+      "conn-1",
+      expect.objectContaining({ accounts: [{ uid: "uid-1", name: null, currency: "EUR" }] }),
+    );
+  });
+
+  it("logs why a link failed, with codes only", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const pending = () => vi.fn().mockResolvedValue(connection({ status: "pending", sessionId: null }));
+    const state = await signBankState("conn-1");
+
+    await makeService(makeRepo({ findConnection: pending() }), makeClient()).completeConnection(userId, {
+      state,
+      error: "server_error",
+    });
+    await makeService(makeRepo({ findConnection: pending() }), makeClient()).completeConnection(userId, {
+      state,
+      error: "someone@example.test said no",
+    });
+    await makeService(
+      makeRepo({ findConnection: pending() }),
+      makeClient({
+        createSession: vi.fn().mockRejectedValue(new EnableBankingError("FR76 1234", 400, "ASPSP_ERROR")),
+      }),
+    ).completeConnection(userId, { state, code: "code-1" });
+
+    expect(log.mock.calls.map(([line]) => JSON.parse(String(line)))).toEqual([
+      { kind: "bank_connection_failed", step: "bank", reason: "server_error" },
+      { kind: "bank_connection_failed", step: "bank", reason: "unknown" },
+      { kind: "bank_connection_failed", step: "session", reason: "ASPSP_ERROR" },
+    ]);
+    log.mockRestore();
+  });
+
   it("drops the pending link when the user refused at the bank", async () => {
     const repo = makeRepo({
       findConnection: vi.fn().mockResolvedValue(connection({ status: "pending" })),
@@ -203,6 +260,7 @@ describe("BankService.completeConnection", () => {
   });
 
   it("closes the consent when saving the link fails", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const repo = makeRepo({
       findConnection: vi.fn().mockResolvedValue(connection({ status: "pending", sessionId: null })),
       activateConnection: vi.fn().mockRejectedValue(new Error("database down")),
@@ -220,6 +278,8 @@ describe("BankService.completeConnection", () => {
     });
     expect(result.outcome).toBe("failed");
     expect(client.deleteSession).toHaveBeenCalledWith("sess-new");
+    expect(log).toHaveBeenCalledOnce();
+    log.mockRestore();
   });
 });
 

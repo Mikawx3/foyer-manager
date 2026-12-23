@@ -61,6 +61,20 @@ function toConnectionDto(connection: BankConnectionWithAccounts): BankConnection
   };
 }
 
+/** Says why a link failed, for the server logs. Codes only: messages may hold personal data. */
+function logConnectionFailure(step: "bank" | "session" | "save", cause: unknown): void {
+  let reason = "unknown";
+  if (cause instanceof EnableBankingError) {
+    reason = cause.code ?? `HTTP ${cause.status}`;
+  } else if (cause instanceof Error) {
+    const { code } = cause as { code?: unknown };
+    reason = typeof code === "string" ? code : cause.name;
+  } else if (typeof cause === "string" && /^[a-z_]{1,40}$/i.test(cause)) {
+    reason = cause;
+  }
+  console.error(JSON.stringify({ kind: "bank_connection_failed", step, reason }));
+}
+
 export class BankService {
   private institutionsCache = new Map<string, { at: number; items: EbAspsp[] }>();
 
@@ -167,28 +181,33 @@ export class BankService {
     }
     if (params.error || !params.code) {
       await this.repo.deleteConnection(connection.id);
-      return {
-        householdId: connection.householdId,
-        outcome: params.error === "access_denied" ? "cancelled" : "failed",
-      };
+      if (params.error === "access_denied") {
+        return { householdId: connection.householdId, outcome: "cancelled" };
+      }
+      logConnectionFailure("bank", params.error ?? "missing_code");
+      return { householdId: connection.householdId, outcome: "failed" };
     }
     let sessionId: string | null = null;
     try {
       const session = await this.client().createSession(params.code);
       sessionId = session.session_id;
+      const accounts = session.accounts.flatMap(({ uid, name, currency }) =>
+        uid ? [{ uid, name: name ?? null, currency }] : [],
+      );
       const active = await this.repo.activateConnection(connection.id, {
         sessionId: session.session_id,
         validUntil: new Date(session.access.valid_until),
-        accounts: session.accounts.map((account) => ({
-          uid: account.uid,
-          name: account.name ?? null,
-          currency: account.currency,
-        })),
+        accounts,
       });
-      logProductEvent({ name: "bank_connected" });
+      logProductEvent({
+        name: "bank_connected",
+        accounts: accounts.length,
+        skippedAccounts: session.accounts.length - accounts.length,
+      });
       await this.syncConnection(active);
       return { householdId: connection.householdId, outcome: "connected" };
-    } catch {
+    } catch (error) {
+      logConnectionFailure(sessionId ? "save" : "session", error);
       await this.closeSession(sessionId);
       await this.repo.deleteConnection(connection.id).catch(() => undefined);
       return { householdId: connection.householdId, outcome: "failed" };

@@ -76,7 +76,8 @@ export interface EbAspsp {
 }
 
 export interface EbAccount {
-  uid: string;
+  /** Missing when the bank lists the account but gives no access to its payments. */
+  uid?: string | null;
   name?: string | null;
   currency: string;
 }
