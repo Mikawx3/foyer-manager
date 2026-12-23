@@ -1,20 +1,32 @@
 import { useQuery } from "@tanstack/react-query";
-import { Home } from "lucide-react";
+import type { Household } from "@foyer/types";
+import { Home, Trash2 } from "lucide-react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, Navigate } from "react-router-dom";
+import { DeleteHouseholdModal } from "../components/settings/DeleteHouseholdModal.tsx";
 import { ErrorMessage } from "../components/ui/ErrorMessage.tsx";
 import { ListSkeleton } from "../components/ui/Skeleton.tsx";
 import { useDeploymentMode } from "../contexts/DeploymentModeContext.tsx";
 import { useFormat } from "../hooks/useFormat.ts";
 import { getApiErrorMessage, getHouseholds, getMe } from "../lib/api.ts";
+import { householdPermissions } from "../lib/household-permissions.ts";
 import { queryKeys } from "../lib/query-keys.ts";
-import { btnPrimary, card, cardInteractive, pageSubtitle, pageTitle } from "../lib/ui-classes.ts";
+import {
+  btnPrimary,
+  card,
+  cardInteractive,
+  iconBtn,
+  pageSubtitle,
+  pageTitle,
+} from "../lib/ui-classes.ts";
 
 export function HouseholdsPage() {
   const { t } = useTranslation("households");
   const { t: tCommon } = useTranslation("common");
   const { formatDate } = useFormat();
   const { isLocalMode, isLoading: isConfigLoading } = useDeploymentMode();
+  const [householdToDelete, setHouseholdToDelete] = useState<Household | null>(null);
 
   const householdsQuery = useQuery({
     queryKey: queryKeys.households,
@@ -103,12 +115,14 @@ export function HouseholdsPage() {
 
       <ul className="space-y-3">
         {households.map((household) => (
-          <li key={household.id} className={card}>
+          <li key={household.id} className={`${card} flex items-center gap-2`}>
             <Link
               to={`/households/${household.id}/dashboard`}
-              className={`${cardInteractive} block -m-1 p-1`}
+              className={`${cardInteractive} -m-1 min-w-0 flex-1 p-1`}
             >
-              <p className="font-semibold tracking-tight text-stone-900">{household.name}</p>
+              <p className="font-semibold tracking-tight break-words text-stone-900">
+                {household.name}
+              </p>
               <p className="mt-1 text-sm capitalize text-stone-600">
                 {tCommon("householdType", { type: tCommon(household.type) })}
               </p>
@@ -116,9 +130,30 @@ export function HouseholdsPage() {
                 {tCommon("created", { date: formatDate(household.createdAt) })}
               </p>
             </Link>
+            {householdPermissions(!isLocalMode, meQuery.data, household.id).canManage && (
+              <button
+                type="button"
+                className={`${iconBtn} shrink-0 hover:text-negative active:text-negative`}
+                aria-label={tCommon("deleteItem", { name: household.name })}
+                title={tCommon("deleteItem", { name: household.name })}
+                onClick={() => setHouseholdToDelete(household)}
+              >
+                <Trash2 className="h-4 w-4" strokeWidth={2} aria-hidden />
+              </button>
+            )}
           </li>
         ))}
       </ul>
+
+      {/* A household without members only opens its setup steps, never its settings. */}
+      {householdToDelete && (
+        <DeleteHouseholdModal
+          isOpen
+          householdId={householdToDelete.id}
+          householdName={householdToDelete.name}
+          onClose={() => setHouseholdToDelete(null)}
+        />
+      )}
     </div>
   );
 }

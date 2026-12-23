@@ -48,7 +48,8 @@ export function DeleteHouseholdModal({
   const previewQuery = useQuery({
     queryKey: queryKeys.householdDeletionPreview(householdId),
     queryFn: () => getHouseholdDeletionPreview(householdId),
-    enabled: isOpen && Boolean(householdId),
+    // Off once confirming: refreshing the lists after the deletion must not ask for it again.
+    enabled: isOpen && step === "preview" && Boolean(householdId),
   });
 
   const deleteMutation = useMutation({

@@ -517,7 +517,7 @@ Only persisted when `splitMode = "custom"`. Default-mode splits are computed dyn
 | `/login` | `LoginPage` | Cloud-only login form |
 | `/register` | `RegisterPage` | Cloud-only registration + initial household |
 | `/` | `AuthGate` → redirect | Index redirects to `/households` |
-| `/households` | `HouseholdsPage` | Household list (cloud) or auto-redirect (local) |
+| `/households` | `HouseholdsPage` | Household list (cloud) or auto-redirect (local). Admins can delete a household here, including one whose setup was never finished |
 | `/households/new` | `HouseholdWizardPage` (`mode="create"`) | 6-step household creation wizard |
 | `/households/:id/onboarding` | `HouseholdWizardPage` (`mode="setup"`) | Post-registration setup wizard |
 | `/households/:id` | `HouseholdDetailPage` → `HouseholdLayout` | Household shell (sidebar + mobile tab bar) |
