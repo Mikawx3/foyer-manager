@@ -9,6 +9,10 @@ export const bankConnectionParamsSchema = z.object({
   connectionId: z.string().cuid(),
 });
 
+export const followBankAccountsSchema = z.object({
+  accountIds: z.array(z.string().cuid()).min(1).max(50),
+});
+
 export const bankTransactionParamsSchema = z.object({
   id: z.string().cuid(),
   transactionId: z.string().cuid(),

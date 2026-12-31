@@ -1,4 +1,6 @@
 import type {
+  BankAccountPreview,
+  BankAccountSummary,
   BankConnection,
   BankInstitution,
   BankSyncResult,
@@ -8,6 +10,8 @@ import type {
   Expense,
 } from "@foyer/types";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors/app.errors.js";
+import { bankAccountKind, bankAccountName } from "../lib/bank-accounts.js";
+import { DUPLICATE_WINDOW_DAYS } from "../lib/bank-duplicates.js";
 import { signBankState, verifyBankState } from "../lib/bank-state.js";
 import { isoDay, mapBankTransaction } from "../lib/bank-transactions.js";
 import { decimalToNumber } from "../lib/decimal.js";
@@ -43,6 +47,15 @@ const MATCH_WINDOW_DAYS = 4;
 
 type Clock = () => Date;
 
+function toAccountDto(account: BankConnectionWithAccounts["accounts"][number]): BankAccountSummary {
+  return {
+    id: account.id,
+    name: account.name,
+    kind: bankAccountKind(account.kind),
+    currency: account.currency,
+    followed: account.followed,
+  };
+}
 
 function toConnectionDto(connection: BankConnectionWithAccounts): BankConnection {
   return {
@@ -55,11 +68,7 @@ function toConnectionDto(connection: BankConnectionWithAccounts): BankConnection
     lastSyncedAt: connection.lastSyncedAt?.toISOString() ?? null,
     lastError: connection.lastError,
     createdAt: connection.createdAt.toISOString(),
-    accounts: connection.accounts.map((account) => ({
-      id: account.id,
-      name: account.name,
-      currency: account.currency,
-    })),
+    accounts: connection.accounts.map(toAccountDto),
   };
 }
 
@@ -193,8 +202,17 @@ export class BankService {
     try {
       const session = await this.client().createSession(params.code);
       sessionId = session.session_id;
-      const accounts = session.accounts.flatMap(({ uid, name, currency }) =>
-        uid ? [{ uid, name: name ?? null, currency }] : [],
+      const accounts = session.accounts.flatMap((account) =>
+        account.uid
+          ? [
+              {
+                uid: account.uid,
+                name: bankAccountName(account),
+                kind: account.cash_account_type ?? null,
+                currency: account.currency,
+              },
+            ]
+          : [],
       );
       const active = await this.repo.activateConnection(connection.id, {
         sessionId: session.session_id,
@@ -207,7 +225,11 @@ export class BankService {
         skippedAccounts: session.accounts.length - accounts.length,
       });
       await this.syncConnection(active);
-      return { householdId: connection.householdId, outcome: "connected" };
+      return {
+        householdId: connection.householdId,
+        outcome: "connected",
+        ...(active.accounts.length > 1 && { chooseAccountsOf: active.id }),
+      };
     } catch (error) {
       logConnectionFailure(sessionId ? "save" : "session", error);
       await this.closeSession(sessionId);
@@ -262,6 +284,80 @@ export class BankService {
     await this.repo.deleteConnection(connection.id);
   }
 
+  /** A link of this person that still works. */
+  private async requireActiveConnection(
+    householdId: string,
+    userId: string,
+    connectionId: string,
+  ): Promise<BankConnectionWithAccounts> {
+    const connection = await this.repo.findConnection(connectionId);
+    if (
+      !connection ||
+      connection.householdId !== householdId ||
+      connection.userId !== userId ||
+      connection.status !== "active"
+    ) {
+      throw new NotFoundError("Bank connection not found");
+    }
+    return connection;
+  }
+
+  /** The accounts of a link with their recent payments, to choose which ones to follow. */
+  async previewAccounts(
+    householdId: string,
+    userId: string,
+    connectionId: string,
+  ): Promise<BankAccountPreview[]> {
+    const connection = await this.requireActiveConnection(householdId, userId, connectionId);
+    const lines = await this.repo.listRecentLines(connection.id, this.firstSyncStart());
+    return connection.accounts.map((account) => ({
+      ...toAccountDto(account),
+      lines: account.followed
+        ? lines
+            .filter((line) => line.accountId === account.id)
+            .map((line) => ({
+              id: line.id,
+              label: line.label,
+              amount: decimalToNumber(line.amount),
+              currency: line.currency,
+              bookingDate: line.bookingDate.toISOString(),
+              handled: line.status !== "pending",
+              sameAs: line.duplicateOfId,
+            }))
+        : [],
+    }));
+  }
+
+  /** Follows these accounts of a link and no other. */
+  async followAccounts(
+    householdId: string,
+    userId: string,
+    connectionId: string,
+    accountIds: string[],
+  ): Promise<void> {
+    const connection = await this.requireActiveConnection(householdId, userId, connectionId);
+    const chosen = connection.accounts.filter((account) => accountIds.includes(account.id));
+    if (chosen.length !== new Set(accountIds).size) {
+      throw new ValidationError("Unknown bank account");
+    }
+    const since = this.firstSyncStart();
+    try {
+      // Fetched before being followed: if the bank does not answer, nothing changes.
+      for (const account of chosen.filter((item) => !item.followed)) {
+        await this.fetchAccount(connection, account, isoDay(since));
+      }
+    } catch (error) {
+      await this.repo.dropUnfollowedLines(connection.id);
+      await this.recordFailure(connection, error);
+      throw new ConflictError("The bank did not answer. Try again later");
+    }
+    await this.repo.setFollowedAccounts(
+      connection.id,
+      chosen.map((account) => account.id),
+    );
+    await this.hideDuplicates(connection, since);
+  }
+
   async syncForUser(householdId: string, userId: string): Promise<BankSyncResult> {
     const connections = await this.repo.listActiveConnections({ householdId, userId });
     return this.syncMany(connections);
@@ -290,7 +386,52 @@ export class BankService {
     return { connections: connections.length, newTransactions };
   }
 
-  /** Fetches recent booked debits for each account. Returns how many lines were new. */
+  /** Stores the booked debits of one account since a day. Returns how many lines were new. */
+  private async fetchAccount(
+    connection: BankConnectionWithAccounts,
+    account: BankConnectionWithAccounts["accounts"][number],
+    dateFrom: string,
+  ): Promise<number> {
+    let inserted = 0;
+    let continuationKey: string | undefined;
+    for (let page = 0; page < MAX_PAGES_PER_ACCOUNT; page += 1) {
+      const result = await this.client().getTransactions(
+        account.providerAccountId,
+        dateFrom,
+        continuationKey,
+      );
+      const lines = result.transactions.map(mapBankTransaction).filter((line) => line !== null);
+      inserted += await this.repo.insertTransactions(connection, account.id, lines);
+      continuationKey = result.continuation_key ?? undefined;
+      if (!continuationKey) {
+        break;
+      }
+    }
+    return inserted;
+  }
+
+  /** The twin of a line may have been booked, and fetched, a few days earlier. */
+  private async hideDuplicates(connection: BankConnectionWithAccounts, since: Date): Promise<number> {
+    if (connection.accounts.length < 2) {
+      return 0;
+    }
+    return this.repo.hideDuplicateLines(
+      connection.id,
+      new Date(since.getTime() - DUPLICATE_WINDOW_DAYS * DAY_MS),
+    );
+  }
+
+  private async recordFailure(connection: BankConnectionWithAccounts, error: unknown): Promise<void> {
+    if (error instanceof EnableBankingError && error.sessionEnded) {
+      await this.repo.markConnection(connection.id, { status: "expired", lastError: error.code });
+      return;
+    }
+    const message =
+      error instanceof EnableBankingError ? (error.code ?? `HTTP ${error.status}`) : "Sync failed";
+    await this.repo.markConnection(connection.id, { lastError: message });
+  }
+
+  /** Fetches recent booked debits for each account followed. Returns how many lines were new. */
   async syncConnection(connection: BankConnectionWithAccounts): Promise<number> {
     const now = this.now();
     if (!connection.sessionId) {
@@ -312,43 +453,21 @@ export class BankService {
       for (const old of ended) {
         await this.repo.rememberHandledLines(old, since, HANDLED_MEMORY_DAYS);
       }
-      for (const account of connection.accounts) {
-        let continuationKey: string | undefined;
-        for (let page = 0; page < MAX_PAGES_PER_ACCOUNT; page += 1) {
-          const result = await this.client().getTransactions(
-            account.providerAccountId,
-            dateFrom,
-            continuationKey,
-          );
-          const lines = result.transactions
-            .map(mapBankTransaction)
-            .filter((line) => line !== null);
-          inserted += await this.repo.insertTransactions(connection, account.id, lines);
-          continuationKey = result.continuation_key ?? undefined;
-          if (!continuationKey) {
-            break;
-          }
-        }
+      for (const account of connection.accounts.filter((item) => item.followed)) {
+        inserted += await this.fetchAccount(connection, account, dateFrom);
+        inserted -= await this.hideDuplicates(connection, since);
       }
       for (const old of ended) {
         await this.repo.replaceEndedConnection(old, connection);
       }
+      if (ended.length > 0) {
+        await this.hideDuplicates(connection, since);
+      }
       await this.repo.markConnection(connection.id, { lastSyncedAt: now, lastError: null });
     } catch (error) {
-      if (error instanceof EnableBankingError && error.sessionEnded) {
-        await this.repo.markConnection(connection.id, {
-          status: "expired",
-          lastError: error.code,
-        });
-      } else {
-        const message =
-          error instanceof EnableBankingError
-            ? (error.code ?? `HTTP ${error.status}`)
-            : "Sync failed";
-        await this.repo.markConnection(connection.id, { lastError: message });
-      }
+      await this.recordFailure(connection, error);
     }
-    return inserted;
+    return Math.max(0, inserted);
   }
 
   async listTransactions(

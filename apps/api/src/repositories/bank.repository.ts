@@ -1,6 +1,7 @@
 import type { BankAccount, BankConnection, BankTransaction, Expense, Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma.js";
 import { decimalToNumber, numberToDecimal } from "../lib/decimal.js";
+import { findDuplicateLines } from "../lib/bank-duplicates.js";
 import { bankLineFingerprint, type MappedBankTransaction } from "../lib/bank-transactions.js";
 
 export type BankConnectionWithAccounts = Prisma.BankConnectionGetPayload<{
@@ -14,6 +15,13 @@ export type BankTransactionWithConnection = Prisma.BankTransactionGetPayload<{
 type BankOwner = Pick<BankConnection, "householdId" | "userId" | "aspspName" | "aspspCountry">;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Lines offered to the person: neither handled, nor hidden behind their twin, nor unfollowed. */
+const TO_REVIEW = {
+  status: "pending",
+  duplicateOfId: null,
+  account: { followed: true },
+} satisfies Prisma.BankTransactionWhereInput;
 
 export class BankRepository {
   async createPendingConnection(data: {
@@ -55,7 +63,11 @@ export class BankRepository {
   /** Saves an authorised session and its accounts in one go. */
   async activateConnection(
     id: string,
-    session: { sessionId: string; validUntil: Date; accounts: { uid: string; name: string | null; currency: string }[] },
+    session: {
+      sessionId: string;
+      validUntil: Date;
+      accounts: { uid: string; name: string | null; kind: string | null; currency: string }[];
+    },
   ): Promise<BankConnectionWithAccounts> {
     return prisma.$transaction(async (tx) => {
       await tx.bankConnection.update({
@@ -74,13 +86,83 @@ export class BankRepository {
             connectionId: id,
             providerAccountId: account.uid,
             name: account.name,
+            kind: account.kind,
             currency: account.currency,
           },
-          update: { name: account.name, currency: account.currency },
+          update: { name: account.name, kind: account.kind, currency: account.currency },
         });
       }
       return tx.bankConnection.findUniqueOrThrow({ where: { id }, include: { accounts: true } });
     });
+  }
+
+  /**
+   * Follows these accounts of a link and no other. The lines still waiting from the others go
+   * away; those already added or ignored stay, so they are not offered again later.
+   */
+  async setFollowedAccounts(connectionId: string, accountIds: string[]): Promise<void> {
+    await prisma.$transaction([
+      prisma.bankAccount.updateMany({
+        where: { connectionId, id: { in: accountIds } },
+        data: { followed: true },
+      }),
+      prisma.bankAccount.updateMany({
+        where: { connectionId, id: { notIn: accountIds } },
+        data: { followed: false },
+      }),
+      this.pendingLinesOfUnfollowed(connectionId),
+    ]);
+  }
+
+  /** Also used when a fetch fails before its account is followed. */
+  async dropUnfollowedLines(connectionId: string): Promise<void> {
+    await this.pendingLinesOfUnfollowed(connectionId);
+  }
+
+  private pendingLinesOfUnfollowed(connectionId: string) {
+    return prisma.bankTransaction.deleteMany({
+      where: { status: "pending", account: { connectionId, followed: false } },
+    });
+  }
+
+  /** The recent lines of a link, latest first, whatever their state. */
+  async listRecentLines(connectionId: string, since: Date): Promise<BankTransaction[]> {
+    return prisma.bankTransaction.findMany({
+      where: { bookingDate: { gte: since }, account: { connectionId } },
+      orderBy: [{ bookingDate: "desc" }, { createdAt: "desc" }, { id: "asc" }],
+      take: 2000,
+    });
+  }
+
+  /** Hides the lines the bank sent on two accounts of a link. Returns how many were hidden. */
+  async hideDuplicateLines(connectionId: string, since: Date): Promise<number> {
+    const lines = await prisma.bankTransaction.findMany({
+      where: {
+        bookingDate: { gte: since },
+        account: { connectionId },
+        OR: [{ status: { not: "pending" } }, { account: { followed: true } }],
+      },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    });
+    const duplicates = findDuplicateLines(
+      lines.map((line) => ({
+        ...line,
+        amount: decimalToNumber(line.amount),
+        handled: line.status !== "pending",
+      })),
+    );
+    if (duplicates.length === 0) {
+      return 0;
+    }
+    const results = await prisma.$transaction(
+      duplicates.map(({ id, duplicateOfId }) =>
+        prisma.bankTransaction.updateMany({
+          where: { id, status: "pending", duplicateOfId: null },
+          data: { duplicateOfId },
+        }),
+      ),
+    );
+    return results.reduce((total, result) => total + result.count, 0);
   }
 
   async markConnection(
@@ -164,17 +246,20 @@ export class BankRepository {
   }
 
   /**
-   * Moves the handled lines of a link to the memory, before the link goes away. Lines older than
-   * `since` are left out: a new link never fetches them again.
+   * Moves the handled lines of a link to the memory, before the link goes away, with the lines
+   * hidden behind them: the next link may only cover the other account. Lines older than `since`
+   * are left out: a new link never fetches them again.
    */
   async rememberHandledLines(connection: BankConnection, since: Date, keepDays: number): Promise<void> {
+    const handled = { in: ["imported", "ignored"] };
     await prisma.$transaction(async (tx) => {
       const lines = await tx.bankTransaction.findMany({
         where: {
           account: { connectionId: connection.id },
-          status: { in: ["imported", "ignored"] },
+          OR: [{ status: handled }, { duplicateOf: { status: handled } }],
           bookingDate: { gte: since },
         },
+        include: { duplicateOf: { select: { status: true } } },
       });
       if (lines.length === 0) {
         return;
@@ -188,7 +273,7 @@ export class BankRepository {
           amount: decimalToNumber(line.amount),
           bookingDate: line.bookingDate,
         }),
-        status: line.status,
+        status: line.duplicateOf?.status ?? line.status,
         expenseId: line.expenseId,
         expiresAt: new Date(line.bookingDate.getTime() + keepDays * DAY_MS),
       }));
@@ -196,7 +281,10 @@ export class BankRepository {
         where: { householdId, userId, fingerprint: { in: memory.map((item) => item.fingerprint) } },
       });
       await tx.bankHandledLine.createMany({ data: memory, skipDuplicates: true });
-      await tx.bankTransaction.deleteMany({ where: { id: { in: lines.map((line) => line.id) } } });
+      const ids = lines.map((line) => line.id);
+      await tx.bankTransaction.deleteMany({
+        where: { OR: [{ id: { in: ids } }, { duplicateOfId: { in: ids } }] },
+      });
     });
   }
 
@@ -211,7 +299,7 @@ export class BankRepository {
     }
     await prisma.$transaction(async (tx) => {
       const waiting = await tx.bankTransaction.findMany({
-        where: { account: { connectionId: ended.id }, status: "pending" },
+        where: { account: { connectionId: ended.id }, status: "pending", duplicateOfId: null },
       });
       const fetched = await tx.bankTransaction.findMany({
         where: {
@@ -254,7 +342,11 @@ export class BankRepository {
     status: string,
   ): Promise<BankTransactionWithConnection[]> {
     return prisma.bankTransaction.findMany({
-      where: { householdId, status, account: { connection: { userId } } },
+      where: {
+        householdId,
+        ...(status === "pending" ? TO_REVIEW : { status }),
+        account: { ...(status === "pending" && TO_REVIEW.account), connection: { userId } },
+      },
       include: { account: { include: { connection: true } } },
       orderBy: [{ bookingDate: "desc" }, { createdAt: "desc" }],
       take: 200,
@@ -263,7 +355,7 @@ export class BankRepository {
 
   async countPending(householdId: string, userId: string): Promise<number> {
     return prisma.bankTransaction.count({
-      where: { householdId, status: "pending", account: { connection: { userId } } },
+      where: { householdId, ...TO_REVIEW, account: { ...TO_REVIEW.account, connection: { userId } } },
     });
   }
 
@@ -274,14 +366,17 @@ export class BankRepository {
     });
   }
 
-  /** Moves a pending line to a final state. False when someone else already did. */
+  /**
+   * Moves a pending line to a final state. False when someone else already did, or when the line
+   * is hidden behind its twin.
+   */
   async resolvePending(
     id: string,
     data: { status: "imported" | "ignored" | "pending"; expenseId?: string | null },
     from: string = "pending",
   ): Promise<boolean> {
     const result = await prisma.bankTransaction.updateMany({
-      where: { id, status: from },
+      where: { id, status: from, duplicateOfId: null },
       data,
     });
     return result.count === 1;

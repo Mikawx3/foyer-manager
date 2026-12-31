@@ -18,9 +18,13 @@ export function BankCallbackPage() {
 
   const mutation = useMutation({
     mutationFn: completeBankConnection,
-    onSuccess: ({ householdId, outcome }) => {
+    onSuccess: ({ householdId, outcome, chooseAccountsOf }) => {
       if (householdId) {
-        navigate(`/households/${householdId}/settings/bank?bank=${outcome}`, { replace: true });
+        const search = new URLSearchParams({ bank: outcome });
+        if (chooseAccountsOf) {
+          search.set("accounts", chooseAccountsOf);
+        }
+        navigate(`/households/${householdId}/settings/bank?${search}`, { replace: true });
       }
     },
   });

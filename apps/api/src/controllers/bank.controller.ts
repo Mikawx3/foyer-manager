@@ -14,6 +14,7 @@ import {
   bankConnectionParamsSchema,
   bankHouseholdParamSchema,
   bankTransactionParamsSchema,
+  followBankAccountsSchema,
   listBankTransactionsQuerySchema,
   listInstitutionsQuerySchema,
   startBankConnectionSchema,
@@ -84,6 +85,21 @@ export class BankController {
     const { id, connectionId } = parseOrThrow(bankConnectionParamsSchema, c.req.param());
     const { userId, isAdmin } = requireBankUser(c, id);
     await this.service.disconnect(id, userId, connectionId, isAdmin);
+    return c.body(null, 204);
+  };
+
+  previewAccounts = async (c: Context) => {
+    const { id, connectionId } = parseOrThrow(bankConnectionParamsSchema, c.req.param());
+    const { userId } = requireBankUser(c, id);
+    return c.json(await this.service.previewAccounts(id, userId, connectionId), 200);
+  };
+
+  followAccounts = async (c: Context) => {
+    const { id, connectionId } = parseOrThrow(bankConnectionParamsSchema, c.req.param());
+    const { userId } = requireBankUser(c, id);
+    await enforceRateLimit(RATE_LIMITS.bankUser, userId);
+    const { accountIds } = parseOrThrow(followBankAccountsSchema, await c.req.json());
+    await this.service.followAccounts(id, userId, connectionId, accountIds);
     return c.body(null, 204);
   };
 

@@ -26,6 +26,13 @@ export function formatDate(date: string | Date, locale: string): string {
 }
 
 /** "12 déc.", with the year when it is not the current one. */
+/** A bank line: in its own currency, which may not be the one of the household. */
+export function formatBankAmount(line: { amount: number; currency: string }, locale: string): string {
+  return line.currency === "EUR"
+    ? formatCurrency(line.amount, locale)
+    : `${line.amount.toFixed(2)} ${line.currency}`;
+}
+
 export function formatShortDate(date: string, locale: string, today: Date = new Date()): string {
   const d = new Date(date);
   return new Intl.DateTimeFormat(locale, {

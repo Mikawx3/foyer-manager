@@ -32,8 +32,22 @@ function connection(overrides: Record<string, unknown> = {}) {
     lastError: null,
     createdAt: now,
     accounts: [
-      { id: "acc-1", connectionId: "conn-1", providerAccountId: "uid-1", name: "Compte", currency: "EUR", createdAt: now },
+      { id: "acc-1", connectionId: "conn-1", providerAccountId: "uid-1", name: "Compte", kind: "CACC", currency: "EUR", followed: true, createdAt: now },
     ],
+    ...overrides,
+  };
+}
+
+function account(id: string, overrides: Record<string, unknown> = {}) {
+  return {
+    id,
+    connectionId: "conn-1",
+    providerAccountId: `uid-${id}`,
+    name: "Compte",
+    kind: "CACC",
+    currency: "EUR",
+    followed: true,
+    createdAt: now,
     ...overrides,
   };
 }
@@ -50,6 +64,7 @@ function transactionRow(overrides: Record<string, unknown> = {}) {
     bookingDate: new Date("2026-12-05T12:00:00.000Z"),
     status: "pending",
     expenseId: null,
+    duplicateOfId: null,
     createdAt: now,
     account: { connectionId: "conn-1", connection: connection() },
     ...overrides,
@@ -68,6 +83,10 @@ function makeRepo(overrides: Partial<Record<keyof BankRepository, unknown>> = {}
     deleteConnection: vi.fn().mockResolvedValue(undefined),
     deleteStalePendingConnections: vi.fn(),
     insertTransactions: vi.fn().mockResolvedValue(0),
+    hideDuplicateLines: vi.fn().mockResolvedValue(0),
+    setFollowedAccounts: vi.fn().mockResolvedValue(undefined),
+    dropUnfollowedLines: vi.fn().mockResolvedValue(undefined),
+    listRecentLines: vi.fn().mockResolvedValue([]),
     listEndedConnections: vi.fn().mockResolvedValue([]),
     rememberHandledLines: vi.fn().mockResolvedValue(undefined),
     replaceEndedConnection: vi.fn().mockResolvedValue(undefined),
@@ -152,7 +171,7 @@ describe("BankService.completeConnection", () => {
     const client = makeClient({
       createSession: vi.fn().mockResolvedValue({
         session_id: "sess-1",
-        accounts: [{ uid: "uid-1", name: "Compte", currency: "EUR" }],
+        accounts: [{ uid: "uid-1", name: "Compte", cash_account_type: "CACC", currency: "EUR" }],
         access: { valid_until: "2027-03-20T10:00:00Z" },
       }),
     });
@@ -167,7 +186,7 @@ describe("BankService.completeConnection", () => {
     expect(repo.activateConnection).toHaveBeenCalledWith("conn-1", {
       sessionId: "sess-1",
       validUntil: new Date("2027-03-20T10:00:00Z"),
-      accounts: [{ uid: "uid-1", name: "Compte", currency: "EUR" }],
+      accounts: [{ uid: "uid-1", name: "Compte", kind: "CACC", currency: "EUR" }],
     });
     expect(client.getTransactions).toHaveBeenCalledWith("uid-1", "2026-11-20", undefined);
   });
@@ -197,8 +216,36 @@ describe("BankService.completeConnection", () => {
     expect(result.outcome).toBe("connected");
     expect(repo.activateConnection).toHaveBeenCalledWith(
       "conn-1",
-      expect.objectContaining({ accounts: [{ uid: "uid-1", name: null, currency: "EUR" }] }),
+      expect.objectContaining({
+        accounts: [{ uid: "uid-1", name: null, kind: null, currency: "EUR" }],
+      }),
     );
+  });
+
+  it("asks which accounts to follow when the bank shares several", async () => {
+    const linked = connection({ accounts: [account("acc-1"), account("acc-2", { kind: "CARD" })] });
+    const repo = makeRepo({
+      findConnection: vi.fn().mockResolvedValue(connection({ status: "pending", sessionId: null })),
+      activateConnection: vi.fn().mockResolvedValue(linked),
+    });
+    const client = makeClient({
+      createSession: vi.fn().mockResolvedValue({
+        session_id: "sess-1",
+        accounts: [
+          { uid: "uid-acc-1", currency: "EUR" },
+          { uid: "uid-acc-2", currency: "EUR" },
+        ],
+        access: { valid_until: "2027-03-20T10:00:00Z" },
+      }),
+    });
+
+    const result = await makeService(repo, client).completeConnection(userId, {
+      state: await signBankState("conn-1"),
+      code: "code-1",
+    });
+
+    expect(result).toEqual({ householdId, outcome: "connected", chooseAccountsOf: "conn-1" });
+    expect(client.getTransactions).toHaveBeenCalledTimes(2);
   });
 
   it("logs why a link failed, with codes only", async () => {
@@ -351,6 +398,28 @@ describe("BankService.syncConnection", () => {
     expect(repo.markConnection).toHaveBeenCalledWith("conn-1", { lastSyncedAt: now, lastError: null });
   });
 
+  it("leaves the accounts not followed alone, and does not count the lines sent twice", async () => {
+    const repo = makeRepo({
+      insertTransactions: vi.fn().mockResolvedValue(3),
+      hideDuplicateLines: vi.fn().mockResolvedValueOnce(0).mockResolvedValueOnce(2),
+    });
+    const client = makeClient();
+
+    const inserted = await makeService(repo, client).syncConnection(
+      connection({
+        accounts: [account("acc-1"), account("acc-2"), account("acc-3", { followed: false })],
+      }),
+    );
+
+    expect(inserted).toBe(4);
+    expect(vi.mocked(client.getTransactions).mock.calls.map(([uid]) => uid)).toEqual([
+      "uid-acc-1",
+      "uid-acc-2",
+    ]);
+    // A few days before the first line fetched: the twin may be older.
+    expect(repo.hideDuplicateLines).toHaveBeenCalledWith("conn-1", new Date("2026-11-13T00:00:00.000Z"));
+  });
+
   it("takes over from an ended link to the same bank on the first sync", async () => {
     const ended = connection({ id: "conn-0", status: "expired" });
     const repo = makeRepo({ listEndedConnections: vi.fn().mockResolvedValue([ended]) });
@@ -399,6 +468,87 @@ describe("BankService.syncConnection", () => {
     );
     expect(client.getTransactions).not.toHaveBeenCalled();
     expect(repo.markConnection).toHaveBeenCalledWith("conn-1", { status: "expired" });
+  });
+});
+
+describe("BankService accounts", () => {
+  const several = (overrides: Record<string, unknown> = {}) =>
+    connection({
+      lastSyncedAt: now,
+      accounts: [account("acc-1"), account("acc-2", { kind: "CARD", followed: false })],
+      ...overrides,
+    });
+
+  it("shows the recent payments of the accounts followed", async () => {
+    const repo = makeRepo({
+      findConnection: vi.fn().mockResolvedValue(several()),
+      listRecentLines: vi.fn().mockResolvedValue([
+        transactionRow(),
+        transactionRow({ id: "tx-2", status: "ignored" }),
+        transactionRow({ id: "tx-3", accountId: "acc-2", status: "imported" }),
+      ]),
+    });
+    const [current, card] = await makeService(repo, makeClient()).previewAccounts(
+      householdId,
+      userId,
+      "conn-1",
+    );
+    expect(current).toMatchObject({ id: "acc-1", kind: "current", followed: true });
+    expect(current.lines).toEqual([
+      expect.objectContaining({ id: "tx-1", amount: 42.5, handled: false, sameAs: null }),
+      expect.objectContaining({ id: "tx-2", handled: true }),
+    ]);
+    expect(card).toMatchObject({ id: "acc-2", kind: "card", followed: false, lines: [] });
+  });
+
+  it("shows and changes nothing for someone else, another household or an ended link", async () => {
+    const service = (link: unknown) => {
+      const repo = makeRepo({ findConnection: vi.fn().mockResolvedValue(link) });
+      return { repo, service: makeService(repo, makeClient()) };
+    };
+    const cases = [
+      { ...service(several()), user: otherUserId },
+      { ...service(several({ householdId: "clh22345678901234567890123" })), user: userId },
+      { ...service(several({ status: "expired" })), user: userId },
+      { ...service(null), user: userId },
+    ];
+    for (const { repo, service: bank, user } of cases) {
+      await expect(bank.previewAccounts(householdId, user, "conn-1")).rejects.toBeInstanceOf(NotFoundError);
+      await expect(
+        bank.followAccounts(householdId, user, "conn-1", ["acc-1"]),
+      ).rejects.toBeInstanceOf(NotFoundError);
+      expect(repo.listRecentLines).not.toHaveBeenCalled();
+      expect(repo.setFollowedAccounts).not.toHaveBeenCalled();
+    }
+  });
+
+  it("fetches 30 days of an account before following it, then groups its lines", async () => {
+    const repo = makeRepo({ findConnection: vi.fn().mockResolvedValue(several()) });
+    const client = makeClient();
+    await makeService(repo, client).followAccounts(householdId, userId, "conn-1", ["acc-2"]);
+    expect(vi.mocked(client.getTransactions).mock.calls).toEqual([["uid-acc-2", "2026-11-20", undefined]]);
+    expect(repo.setFollowedAccounts).toHaveBeenCalledWith("conn-1", ["acc-2"]);
+    expect(repo.hideDuplicateLines).toHaveBeenCalledOnce();
+  });
+
+  it("changes nothing when the bank does not answer", async () => {
+    const repo = makeRepo({ findConnection: vi.fn().mockResolvedValue(several()) });
+    const client = makeClient({
+      getTransactions: vi.fn().mockRejectedValue(new EnableBankingError("x", 503, null)),
+    });
+    await expect(
+      makeService(repo, client).followAccounts(householdId, userId, "conn-1", ["acc-1", "acc-2"]),
+    ).rejects.toBeInstanceOf(ConflictError);
+    expect(repo.setFollowedAccounts).not.toHaveBeenCalled();
+    expect(repo.dropUnfollowedLines).toHaveBeenCalledWith("conn-1");
+  });
+
+  it("refuses an account of another link", async () => {
+    const repo = makeRepo({ findConnection: vi.fn().mockResolvedValue(several()) });
+    await expect(
+      makeService(repo, makeClient()).followAccounts(householdId, userId, "conn-1", ["acc-1", "acc-9"]),
+    ).rejects.toThrow("Unknown bank account");
+    expect(repo.setFollowedAccounts).not.toHaveBeenCalled();
   });
 });
 

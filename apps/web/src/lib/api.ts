@@ -1,4 +1,5 @@
 import type {
+  BankAccountPreview,
   AppConfig,
   BankConnection,
   BankInstitution,
@@ -19,6 +20,7 @@ import type {
   DefaultSplitRules,
   Expense,
   ExpenseSplit,
+  FollowBankAccountsPayload,
   ExpenseStats,
   Household,
   HouseholdAccessMember,
@@ -718,6 +720,25 @@ export async function completeBankConnection(
 
 export async function deleteBankConnection(householdId: string, connectionId: string): Promise<void> {
   await api.delete(`/households/${householdId}/bank/connections/${connectionId}`);
+}
+
+/** The accounts of a bank with their recent payments, to choose which ones to follow. */
+export async function getBankAccounts(
+  householdId: string,
+  connectionId: string,
+): Promise<BankAccountPreview[]> {
+  const { data } = await api.get<BankAccountPreview[]>(
+    `/households/${householdId}/bank/connections/${connectionId}/accounts`,
+  );
+  return data;
+}
+
+export async function followBankAccounts(
+  householdId: string,
+  connectionId: string,
+  input: FollowBankAccountsPayload,
+): Promise<void> {
+  await api.put(`/households/${householdId}/bank/connections/${connectionId}/accounts`, input);
 }
 
 export async function syncBank(householdId: string): Promise<BankSyncResult> {

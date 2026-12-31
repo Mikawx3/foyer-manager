@@ -35,6 +35,8 @@ export const queryKeys = {
     ["expense-stats", householdId, month, participantScope] as const,
   defaultSplits: (householdId: string) => ["default-splits", householdId] as const,
   bankConnections: (householdId: string) => ["bank", householdId, "connections"] as const,
+  bankAccounts: (householdId: string, connectionId: string) =>
+    ["bank", householdId, "accounts", connectionId] as const,
   bankTransactions: (householdId: string) => ["bank", householdId, "transactions"] as const,
   bankInstitutions: (householdId: string, country: string) =>
     ["bank", householdId, "institutions", country] as const,

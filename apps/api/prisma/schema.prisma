@@ -281,7 +281,11 @@ model BankAccount {
   /// Provider account uid, valid while the session is authorised.
   providerAccountId String
   name              String?
+  /// ISO 20022 type given by the bank: CACC (current account), CARD, SVGS…
+  kind              String?
   currency          String
+  /// False when the person chose not to follow it: nothing is fetched from it.
+  followed          Boolean           @default(true)
   createdAt         DateTime          @default(now())
   connection        BankConnection    @relation(fields: [connectionId], references: [id], onDelete: Cascade)
   transactions      BankTransaction[]
@@ -291,25 +295,30 @@ model BankAccount {
 
 /// A booked card payment or debit waiting to become an expense (or be ignored).
 model BankTransaction {
-  id          String      @id @default(cuid())
-  householdId String
-  accountId   String
+  id            String            @id @default(cuid())
+  householdId   String
+  accountId     String
   /// Stable dedupe key built from the provider's fields.
-  externalId  String
-  amount      Decimal     @db.Decimal(12, 2)
-  currency    String
-  label       String
-  bookingDate DateTime
+  externalId    String
+  amount        Decimal           @db.Decimal(12, 2)
+  currency      String
+  label         String
+  bookingDate   DateTime
   /// pending | imported | ignored
-  status      String      @default("pending")
-  expenseId   String?     @unique
-  createdAt   DateTime    @default(now())
-  household   Household   @relation(fields: [householdId], references: [id], onDelete: Cascade)
-  account     BankAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  expense     Expense?    @relation(fields: [expenseId], references: [id], onDelete: SetNull)
+  status        String            @default("pending")
+  expenseId     String?           @unique
+  /// Same payment, sent by the bank on another of its accounts. Hidden while that line exists.
+  duplicateOfId String?
+  createdAt     DateTime          @default(now())
+  household     Household         @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  account       BankAccount       @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  expense       Expense?          @relation(fields: [expenseId], references: [id], onDelete: SetNull)
+  duplicateOf   BankTransaction?  @relation("SamePayment", fields: [duplicateOfId], references: [id], onDelete: SetNull)
+  duplicates    BankTransaction[] @relation("SamePayment")
 
   @@unique([accountId, externalId])
   @@index([householdId, status])
+  @@index([duplicateOfId])
 }
 
 /// Remembers the lines already added or ignored when a bank is disconnected, so they are not

@@ -10,7 +10,7 @@ import {
   importBankTransaction,
   restoreBankTransaction,
 } from "../lib/api.ts";
-import { formatCurrency } from "../lib/format.ts";
+import { formatBankAmount } from "../lib/format.ts";
 import { invalidateAmounts } from "../lib/invalidate-household.ts";
 import { queryKeys } from "../lib/query-keys.ts";
 import { showMutationError } from "../lib/toast.ts";
@@ -37,10 +37,7 @@ export function useBankInbox(householdId: string) {
     void queryClient.invalidateQueries({ queryKey: key });
   };
 
-  const formatAmount = (line: BankTransaction) =>
-    line.currency === "EUR"
-      ? formatCurrency(line.amount, locale)
-      : `${line.amount.toFixed(2)} ${line.currency}`;
+  const formatAmount = (line: BankTransaction) => formatBankAmount(line, locale);
 
   const importMutation = useMutation({
     mutationFn: ({ transactionId, input }: { transactionId: string; input: CreateExpensePayload }) =>

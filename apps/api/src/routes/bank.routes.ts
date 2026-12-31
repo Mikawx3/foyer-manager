@@ -8,6 +8,8 @@ bankRoutes.get("/institutions", bankController.institutions);
 bankRoutes.get("/connections", bankController.listConnections);
 bankRoutes.post("/connections", bankController.startConnection);
 bankRoutes.delete("/connections/:connectionId", bankController.removeConnection);
+bankRoutes.get("/connections/:connectionId/accounts", bankController.previewAccounts);
+bankRoutes.put("/connections/:connectionId/accounts", bankController.followAccounts);
 bankRoutes.post("/sync", bankController.sync);
 bankRoutes.get("/transactions", bankController.listTransactions);
 bankRoutes.post("/transactions/:transactionId/import", bankController.importTransaction);

@@ -161,6 +161,8 @@ export interface CompleteBankConnectionPayload {
 export interface CompleteBankConnectionResponse {
   householdId: string | null;
   outcome: "connected" | "cancelled" | "failed";
+  /** Set when the bank shared several accounts: the person then picks the ones to follow. */
+  chooseAccountsOf?: string;
 }
 
 /** An invite link that still works. The link itself is only shown when it is created. */
@@ -507,10 +509,37 @@ export interface BankInstitution {
 
 export type BankConnectionStatus = "pending" | "active" | "expired" | "revoked" | "error";
 
+export type BankAccountKind = "current" | "card" | "savings" | "other";
+
 export interface BankAccountSummary {
   id: string;
   name: string | null;
+  kind: BankAccountKind;
   currency: string;
+  /** False when the person chose not to receive its payments. */
+  followed: boolean;
+}
+
+/** A payment shown to help choose which accounts to follow. */
+export interface BankAccountLine {
+  id: string;
+  label: string;
+  amount: number;
+  currency: string;
+  bookingDate: string;
+  /** Already added or ignored: it will not be offered again. */
+  handled: boolean;
+  /** The line of another account that shows the same payment. */
+  sameAs: string | null;
+}
+
+export interface BankAccountPreview extends BankAccountSummary {
+  /** Payments of the last 30 days, latest first. Empty when the account is not followed. */
+  lines: BankAccountLine[];
+}
+
+export interface FollowBankAccountsPayload {
+  accountIds: string[];
 }
 
 export interface BankConnection {

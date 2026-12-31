@@ -78,7 +78,12 @@ export interface EbAspsp {
 export interface EbAccount {
   /** Missing when the bank lists the account but gives no access to its payments. */
   uid?: string | null;
+  /** Holder name, so often the same for every account. */
   name?: string | null;
+  /** Description set by the holder or the bank. */
+  details?: string | null;
+  product?: string | null;
+  cash_account_type?: string | null;
   currency: string;
 }
 

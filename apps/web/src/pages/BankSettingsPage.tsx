@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
+import { BankAccountsModal } from "../components/app/BankAccountsModal.tsx";
 import { ConfirmModal } from "../components/ui/ConfirmModal.tsx";
 import { ErrorMessage } from "../components/ui/ErrorMessage.tsx";
 import { Modal } from "../components/ui/Modal.tsx";
@@ -19,6 +20,7 @@ import {
   syncBank,
 } from "../lib/api.ts";
 import { useHouseholdPermissions } from "../hooks/useHouseholdPermissions.ts";
+import { bankAccountTitles } from "../lib/bank-accounts.ts";
 import { formatDate } from "../lib/format.ts";
 import { queryKeys } from "../lib/query-keys.ts";
 import { showMutationError } from "../lib/toast.ts";
@@ -49,6 +51,7 @@ export function BankSettingsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pendingRemoval, setPendingRemoval] = useState<BankConnection | null>(null);
+  const [accountsOf, setAccountsOf] = useState<string | null>(null);
   const locale = i18n.language;
 
   const enabled = bankingEnabled && Boolean(householdId) && canUseBank;
@@ -59,14 +62,20 @@ export function BankSettingsPage() {
     enabled,
   });
 
-  // BankCallbackPage sends the user back with ?bank=connected|cancelled|failed.
+  // BankCallbackPage sends the user back with ?bank=connected|cancelled|failed, and with
+  // &accounts=<connection> when the bank shared several accounts.
   const outcome = searchParams.get("bank");
+  const accountsToChoose = searchParams.get("accounts");
   useEffect(() => {
     if (!outcome) {
       return;
     }
     if (outcome === "connected") {
-      toast.success(t("connected"), { duration: 5000 });
+      if (accountsToChoose) {
+        setAccountsOf(accountsToChoose);
+      } else {
+        toast.success(t("connected"), { duration: 5000 });
+      }
       void queryClient.invalidateQueries({ queryKey: ["bank", householdId] });
     } else if (outcome === "cancelled") {
       toast.info(t("cancelled"));
@@ -75,8 +84,9 @@ export function BankSettingsPage() {
     }
     const next = new URLSearchParams(searchParams);
     next.delete("bank");
+    next.delete("accounts");
     setSearchParams(next, { replace: true });
-  }, [outcome, householdId, queryClient, searchParams, setSearchParams, t]);
+  }, [outcome, accountsToChoose, householdId, queryClient, searchParams, setSearchParams, t]);
 
   const invalidateBank = () => {
     void queryClient.invalidateQueries({ queryKey: ["bank", householdId] });
@@ -155,18 +165,22 @@ export function BankSettingsPage() {
         <ul className="space-y-3">
           {connections.map((connection) => {
             const active = connection.status === "active";
+            const followed = connection.accounts.filter((account) => account.followed);
+            const titles = bankAccountTitles(connection.accounts, (kind) => t(`accountKind.${kind}`));
             return (
               <li key={connection.id} className={`${card} space-y-2`}>
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="font-medium text-stone-900">{connection.aspspName}</p>
                     <p className="text-sm text-stone-600">
-                      {t("accounts", { count: connection.accounts.length })}
-                      {connection.accounts.some((account) => account.name) &&
-                        ` · ${connection.accounts
-                          .map((account) => account.name)
-                          .filter(Boolean)
-                          .join(", ")}`}
+                      {followed.length === connection.accounts.length
+                        ? t("accounts", { count: followed.length })
+                        : t("accountsFollowed", {
+                            count: followed.length,
+                            total: connection.accounts.length,
+                          })}
+                      {followed.length > 0 &&
+                        ` · ${followed.map((account) => titles.get(account.id)).join(", ")}`}
                     </p>
                   </div>
                   <span
@@ -187,6 +201,15 @@ export function BankSettingsPage() {
                 </p>
                 {active && connection.lastError && <p className={inlineError}>{t("syncError")}</p>}
                 <div className="flex flex-wrap gap-4">
+                  {active && connection.accounts.length > 1 && (
+                    <button
+                      type="button"
+                      className={btnSecondary}
+                      onClick={() => setAccountsOf(connection.id)}
+                    >
+                      {t("chooseAccounts")}
+                    </button>
+                  )}
                   {!active && (
                     <button type="button" className={btnSecondary} onClick={() => setPickerOpen(true)}>
                       {t("reconnect")}
@@ -211,6 +234,14 @@ export function BankSettingsPage() {
         open={pickerOpen}
         onClose={() => setPickerOpen(false)}
       />
+
+      {accountsOf && (
+        <BankAccountsModal
+          householdId={householdId}
+          connectionId={accountsOf}
+          onClose={() => setAccountsOf(null)}
+        />
+      )}
 
       <ConfirmModal
         isOpen={pendingRemoval !== null}
