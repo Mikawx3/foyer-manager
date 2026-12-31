@@ -11,6 +11,8 @@ const NO_PURCHASE_DAY_DAYS = 2;
 export const DUPLICATE_WINDOW_DAYS = SAME_PURCHASE_DAYS;
 
 const DAY_IN_LABEL = /\b(0[1-9]|[12]\d|3[01])[/.](0[1-9]|1[0-2])(?:[/.]\d{2,4})?\b/;
+/** Card number some banks add at the end, after cutting the shop name to make room for it. */
+const CARD_AT_END = /\s(?:CB\s*)?\*+\s*\d{4}\s*$/i;
 const PAYMENT_WORDS = /^(?:(?:PAIEMENT|ACHAT|FACTURE|CARTE|CB|PAR|DU)\s+)+/;
 
 export interface ComparableBankLine {
@@ -25,16 +27,17 @@ export interface ComparableBankLine {
   duplicateOfId: string | null;
 }
 
-/** The shop alone: no payment words, dates, card number or reference. */
-function shopOf(label: string): string {
+/** The shop alone: no payment words, dates or card number. References are numbers too. */
+function shopOf(label: string, numbers: "keep" | "drop"): string {
   return label
+    .replace(CARD_AT_END, "")
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")
     .toUpperCase()
     .replace(new RegExp(DAY_IN_LABEL, "g"), " ")
     .replace(/[^A-Z0-9]+/g, " ")
     .split(" ")
-    .filter((word) => word.length > 0 && !/\d/.test(word))
+    .filter((word) => word.length > 0 && (numbers === "keep" || !/\d/.test(word)))
     .join(" ")
     .replace(PAYMENT_WORDS, "");
 }
@@ -44,9 +47,14 @@ function purchaseDayOf(label: string): string | null {
   return match ? `${match[1]}/${match[2]}` : null;
 }
 
+/** One label may be cut shorter than the other, anywhere in the name. */
 function sameShop(a: string, b: string): boolean {
-  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
-  return short.length >= 3 && long.startsWith(short);
+  return (["keep", "drop"] as const).some((numbers) => {
+    const [short = "", long = ""] = [shopOf(a, numbers), shopOf(b, numbers)].sort(
+      (x, y) => x.length - y.length,
+    );
+    return short.length >= 3 && long.startsWith(short);
+  });
 }
 
 /** True when two lines of two accounts look like one payment. */
@@ -63,7 +71,7 @@ export function isSamePayment(a: ComparableBankLine, b: ComparableBankLine): boo
     return false;
   }
   const maxDays = dayA && dayB ? SAME_PURCHASE_DAYS : NO_PURCHASE_DAY_DAYS;
-  return gapOf(a, b) <= maxDays * DAY_MS && sameShop(shopOf(a.label), shopOf(b.label));
+  return gapOf(a, b) <= maxDays * DAY_MS && sameShop(a.label, b.label);
 }
 
 function gapOf(a: ComparableBankLine, b: ComparableBankLine): number {

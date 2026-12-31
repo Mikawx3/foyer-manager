@@ -355,7 +355,7 @@ export class BankService {
       connection.id,
       chosen.map((account) => account.id),
     );
-    await this.hideDuplicates(connection, since);
+    await this.hideDuplicates(connection);
   }
 
   async syncForUser(householdId: string, userId: string): Promise<BankSyncResult> {
@@ -410,14 +410,17 @@ export class BankService {
     return inserted;
   }
 
-  /** The twin of a line may have been booked, and fetched, a few days earlier. */
-  private async hideDuplicates(connection: BankConnectionWithAccounts, since: Date): Promise<number> {
+  /**
+   * Looks back 30 days and a little more, not only at the lines just fetched: the
+   * twin of a line may have been booked, and fetched, earlier.
+   */
+  private async hideDuplicates(connection: BankConnectionWithAccounts): Promise<number> {
     if (connection.accounts.length < 2) {
       return 0;
     }
     return this.repo.hideDuplicateLines(
       connection.id,
-      new Date(since.getTime() - DUPLICATE_WINDOW_DAYS * DAY_MS),
+      new Date(this.firstSyncStart().getTime() - DUPLICATE_WINDOW_DAYS * DAY_MS),
     );
   }
 
@@ -455,13 +458,13 @@ export class BankService {
       }
       for (const account of connection.accounts.filter((item) => item.followed)) {
         inserted += await this.fetchAccount(connection, account, dateFrom);
-        inserted -= await this.hideDuplicates(connection, since);
+        inserted -= await this.hideDuplicates(connection);
       }
       for (const old of ended) {
         await this.repo.replaceEndedConnection(old, connection);
       }
       if (ended.length > 0) {
-        await this.hideDuplicates(connection, since);
+        await this.hideDuplicates(connection);
       }
       await this.repo.markConnection(connection.id, { lastSyncedAt: now, lastError: null });
     } catch (error) {

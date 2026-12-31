@@ -407,6 +407,7 @@ describe("BankService.syncConnection", () => {
 
     const inserted = await makeService(repo, client).syncConnection(
       connection({
+        lastSyncedAt: new Date("2026-12-19T10:00:00.000Z"),
         accounts: [account("acc-1"), account("acc-2"), account("acc-3", { followed: false })],
       }),
     );
@@ -416,7 +417,7 @@ describe("BankService.syncConnection", () => {
       "uid-acc-1",
       "uid-acc-2",
     ]);
-    // A few days before the first line fetched: the twin may be older.
+    // Further back than the lines fetched: older ones may still wait next to their twin.
     expect(repo.hideDuplicateLines).toHaveBeenCalledWith("conn-1", new Date("2026-11-13T00:00:00.000Z"));
   });
 

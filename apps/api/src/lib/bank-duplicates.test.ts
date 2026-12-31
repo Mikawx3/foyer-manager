@@ -25,6 +25,22 @@ describe("isSamePayment", () => {
     expect(isSamePayment(line("b", onCard), current)).toBe(true);
   });
 
+  it("matches a shop name cut to make room for the card number", () => {
+    const pairs = [
+      ["CARTE 16/12/26 SUMUP *LE KIOSQUE CB*0000", "CARTE 16/12/26 SUMUP *LE KIOSQUE DU GRAN"],
+      ["CARTE 16/12/26 SUMUP *PETIT NUA CB*0000", "CARTE 16/12/26 SUMUP *PETIT NUAGE"],
+      ["CARTE 16/12/26 GLAC. DEL SOL CO CB*0000", "CARTE 16/12/26 GLAC. DEL SOL CONSTITUCI"],
+      ["CARTE 16/12/26 L pizza au four d CB*0000", "CARTE 16/12/26 L pizza au four de bois"],
+      ["CARTE 16/12/26 SERVICE METRO 2 CB*0000", "CARTE 16/12/26 SERVICE METRO 2123456"],
+      ["CARTE 16/12/26 CAFE DU 1 CB*0000", "CARTE 16/12/26 CAFE DU 11 NOVEMBRE"],
+      ["CARTE 16/12/26 PHARMACIE LIL2 CB*0000", "CARTE 16/12/26 PHARMACIE LIL2123456"],
+    ];
+    for (const [current = "", card = ""] of pairs) {
+      const twin = line("b", { accountId: "card", label: card });
+      expect(isSamePayment(line("a", { label: current }), twin), current).toBe(true);
+    }
+  });
+
   it("ignores accents, case and payment words", () => {
     const a = line("a", { label: "Paiement par carte Épicerie Zoé" });
     const b = line("b", { accountId: "card", label: "EPICERIE ZOE" });
